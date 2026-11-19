@@ -30,7 +30,7 @@ Before you run this sample, ensure you have the following:
   
   You are billed for these resources for the time that they are running. To avoid incurring charges, delete the resources when you have finished running the sample.
 * Quota and an active Compute Engine reservation (`RESERVATION`) for 2 `a4-highgpu-8g` VMs (16 NVIDIA B200 GPUs across 2 nodes) or 2 `a3-ultragpu-8g` VMs (16 NVIDIA H200 GPUs across 2 nodes) in your chosen region.
-* A valid Hugging Face token (`HF_TOKEN`) with access to the `Qwen/Qwen2.5-32B-Instruct` model.
+* A valid Hugging Face token (`HF_TOKEN`) with access to the `Qwen/Qwen3.8-27B` model.
 * The `gcloud`, `kubectl`, `envsubst`, and `python3` (with `venv` and `pip3` to install `ray[default]`) CLI tools installed.
 * Identity and Access Management (IAM) permissions to create GKE clusters, create Cloud Storage buckets, and bind Workload Identity IAM policies (`roles/storage.objectAdmin`).
 

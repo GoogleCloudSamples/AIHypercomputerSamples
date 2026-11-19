@@ -25,7 +25,7 @@ fi
 
 source env/bin/activate
 pip3 install --upgrade pip
-pip3 install ray[default]
+pip3 install "ray[default]==2.56.1"
 # [END hypercomputer_gpu_train_ray_verl_auto_create_env]  
 
 # 1. Modify runtime-env.yaml based on GPU type if needed
@@ -103,14 +103,18 @@ SUBMIT_OUT=$(ray job submit \
       data.train_batch_size=256 \
       data.max_prompt_length=512 \
       data.max_response_length=512 \
-      actor_rollout_ref.model.path=/data/Qwen2.5-32B-Instruct \
+      data.filter_overlong_prompts=True \
+      +data.apply_chat_template_kwargs.enable_thinking=False \
+      actor_rollout_ref.model.path=/data/Qwen3.8-27B \
       actor_rollout_ref.actor.optim.lr=1e-5 \
       actor_rollout_ref.actor.ppo_mini_batch_size=256 \
       actor_rollout_ref.actor.ppo_micro_batch_size_per_gpu=16 \
+      actor_rollout_ref.actor.entropy_from_logits_with_chunking=True \
       actor_rollout_ref.rollout.name=vllm \
       actor_rollout_ref.rollout.log_prob_micro_batch_size_per_gpu=8 \
-      actor_rollout_ref.rollout.tensor_model_parallel_size=8 \
+      actor_rollout_ref.rollout.tensor_model_parallel_size=4 \
       actor_rollout_ref.rollout.gpu_memory_utilization=0.6 \
+      actor_rollout_ref.rollout.enable_prefix_caching=False \
       actor_rollout_ref.ref.log_prob_micro_batch_size_per_gpu=4 \
       actor_rollout_ref.actor.strategy=fsdp2 \
       algorithm.kl_ctrl.kl_coef=0.001 \

@@ -28,7 +28,7 @@ excludes:
   - "build"
   - "dist"
 env_vars:
-  PYTHONPATH: "/data/verl"
+  PYTHONPATH: "/data/verl:/data/python-deps"
   LD_LIBRARY_PATH: "/usr/local/nvidia/lib64:/usr/local/gib/lib64"
   NCCL_DEBUG: "INFO"
   NCCL_ENV_PLUGIN: "gcp"

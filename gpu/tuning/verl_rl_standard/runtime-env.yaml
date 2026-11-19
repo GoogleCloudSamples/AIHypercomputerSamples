@@ -21,7 +21,7 @@ excludes:
   - ".zip"
   - ".log"
 env_vars:
-  PYTHONPATH: "/data/verl"
+  PYTHONPATH: "/data/verl:/data/python-deps"
   LD_LIBRARY_PATH: "/usr/local/nvidia/lib64"
   NCCL_DEBUG: "WARN"
   NCCL_NVLS_ENABLE: "0"

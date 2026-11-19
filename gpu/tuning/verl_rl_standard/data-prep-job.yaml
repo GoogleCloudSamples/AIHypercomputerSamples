@@ -33,7 +33,7 @@ spec:
         cloud.google.com/gke-nodepool: "default-pool"
       containers:
       - name: prep-data
-        image: verlai/verl:vllm011.latest
+        image: verlai/verl:vllm024.dev2@sha256:b867883b0dd011363e69ab2ab344922a28c5bd0409e2a324e3ee70fb27ca7543
         resources:
           requests:
             cpu: "4"
@@ -61,19 +61,28 @@ spec:
           # Clone verl to GCS (for worker pods)
           if [ ! -d "/data/verl" ]; then
             echo "Cloning verl to GCS..."
-            git clone --depth 1 --branch v0.6.1 https://github.com/volcengine/verl.git /data/verl
+            git clone --depth 1 --branch v0.9.1 https://github.com/verl-project/verl.git /data/verl
           else
             echo "verl already exists in /data/verl"
           fi
           
           # Clone verl locally for fast installation
           echo "Cloning verl locally..."
-          git clone --depth 1 --branch v0.6.1 https://github.com/volcengine/verl.git /tmp/verl
+          git clone --depth 1 --branch v0.9.1 https://github.com/verl-project/verl.git /tmp/verl
           
           # Install verl package from local clone
           echo "Installing verl package..."
           pip3 install --no-cache-dir --no-deps /tmp/verl
           rm -rf /tmp/verl
+          
+          # Install flash-linear-attention to GCS (for worker pods)
+          if [ ! -d "/data/python-deps/fla" ]; then
+            echo "Installing flash-linear-attention to GCS..."
+            pip3 install --no-cache-dir --no-deps --target /data/python-deps \
+              flash-linear-attention==0.5.2 fla-core==0.5.2
+          else
+            echo "flash-linear-attention already exists in /data/python-deps"
+          fi
           
           # Preprocess GSM8K
           if [ ! -d "/data/gsm8k" ]; then
@@ -84,11 +93,11 @@ spec:
           fi
           
           # Download model
-          if [ ! -d "/data/Qwen2.5-32B-Instruct" ]; then
-            echo "Downloading Qwen2.5-32B-Instruct..."
-            huggingface-cli download Qwen/Qwen2.5-32B-Instruct --local-dir /data/Qwen2.5-32B-Instruct --local-dir-use-symlinks False
+          if [ ! -d "/data/Qwen3.8-27B" ]; then
+            echo "Downloading Qwen3.8-27B..."
+            hf download Qwen/Qwen3.8-27B --revision 37561816e66b5b9153b1b64c10968c18c1e6f4a0 --local-dir /data/Qwen3.8-27B
           else
-            echo "Model Qwen2.5-32B-Instruct already exists in /data/Qwen2.5-32B-Instruct"
+            echo "Model Qwen3.8-27B already exists in /data/Qwen3.8-27B"
           fi
           
           echo "Data preparation complete!"

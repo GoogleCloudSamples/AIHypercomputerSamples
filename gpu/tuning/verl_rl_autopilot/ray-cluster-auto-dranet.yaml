@@ -18,7 +18,7 @@ kind: RayCluster
 metadata:
   name: b200-ray-cluster-dranet
 spec:
-  rayVersion: '2.47.0'
+  rayVersion: '2.56.1'
   headGroupSpec:
     rayStartParams:
       dashboard-host: '0.0.0.0'
@@ -34,7 +34,7 @@ spec:
           cloud.google.com/compute-class: Performance
         containers:
         - name: ray-head
-          image: verlai/verl:vllm011.latest 
+          image: verlai/verl:vllm024.dev2@sha256:b867883b0dd011363e69ab2ab344922a28c5bd0409e2a324e3ee70fb27ca7543 
           ports:
             - containerPort: 6379
               name: gcs-server
@@ -79,7 +79,7 @@ spec:
             resourceClaimTemplateName: all-mrdma
         initContainers:
         - name: verl-setup
-          image: verlai/verl:vllm011.latest
+          image: verlai/verl:vllm024.dev2@sha256:b867883b0dd011363e69ab2ab344922a28c5bd0409e2a324e3ee70fb27ca7543
           command: ["/bin/bash", "-c"]
           args:
             - |
@@ -103,7 +103,7 @@ spec:
             effect: "NoSchedule"
         containers:
         - name: ray-worker
-          image: verlai/verl:vllm011.latest
+          image: verlai/verl:vllm024.dev2@sha256:b867883b0dd011363e69ab2ab344922a28c5bd0409e2a324e3ee70fb27ca7543
           env:
            - name: LD_LIBRARY_PATH
              value: /usr/local/nvidia/lib64:/usr/local/gib/lib64
