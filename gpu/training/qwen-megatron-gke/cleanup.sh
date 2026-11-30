@@ -16,9 +16,9 @@
 
 set -uo pipefail
 
-# Capture the GKE cluster hash before deletion so any org-enforced firewall rules
-# attached to GKE accelerator network profile (ANP) VPCs (gke-anp-<hash>-*) can
-# be cleared if they block node pool or cluster deletion.
+# Capture the GKE cluster hash before deletion so externally managed firewall rules
+# attached to GKE accelerator network profile (ANP) VPCs (gke-anp-<hash>-*) can be
+# detected and cleared before they block node pool or cluster deletion.
 CLUSTER_HASH=""
 CLUSTER_ID=$(gcloud container clusters describe "${CLUSTER_NAME}" \
   --location="${REGION}" --project="${PROJECT_ID}" --format="value(id)" 2>/dev/null || true)
@@ -40,21 +40,30 @@ if [[ -n "${CHECKPOINT_BUCKET}" ]]; then
 fi
 # [END hypercomputer_gpu_train_qwen_megatron_gke_workload_cleanup]
 
-# Clear org-enforced firewall rules strictly on GKE ANP networks (gke-anp-<hash>-*).
-# Do NOT target ${CLUSTER_NAME}-net-0 here: `gcluster destroy --robust` already deletes
-# firewall rules on ${CLUSTER_NAME}-net-0, and deleting them concurrently causes GCE
-# Error 400 (resourceNotReady) in gcluster destroy.
+# Helpers for org-policy environments with externally enforced ANP firewall rules and
+# bounded destroy timeouts. Standard projects without external ANP firewalls bypass the
+# watcher and pre-delete path and run `./gcluster destroy` directly.
 FW_WATCHER_PID=""
-stop_fw_watcher() {
-  if [[ -n "${FW_WATCHER_PID}" ]]; then
-    kill "${FW_WATCHER_PID}" 2>/dev/null || true
-    wait "${FW_WATCHER_PID}" 2>/dev/null || true
-    FW_WATCHER_PID=""
-  fi
-}
-trap stop_fw_watcher EXIT
+DESTROY_WATCHDOG_PID=""
+DESTROY_TIMEOUT="${GCLUSTER_DESTROY_TIMEOUT:-1800}"
 
-if [[ -n "${CLUSTER_HASH}" ]]; then
+kill_tree() {
+  local pid="$1"
+  local child
+  if command -v pgrep >/dev/null 2>&1; then
+    for child in $(pgrep -P "${pid}" 2>/dev/null || true); do
+      kill_tree "${child}"
+    done
+  fi
+  kill -TERM "${pid}" 2>/dev/null || true
+}
+
+start_anp_fw_watcher() {
+  if [[ -z "${CLUSTER_HASH}" || -n "${FW_WATCHER_PID}" ]]; then
+    return 0
+  fi
+  # Scope strictly to gke-anp-<hash>-* (never ${CLUSTER_NAME}-net-0, which
+  # `gcluster destroy --robust` deletes itself; concurrent deletes cause GCE 400).
   (
     while true; do
       gcloud compute firewall-rules list --project="${PROJECT_ID}" \
@@ -64,22 +73,90 @@ if [[ -n "${CLUSTER_HASH}" ]]; then
     done
   ) &
   FW_WATCHER_PID=$!
+}
+
+stop_anp_fw_watcher() {
+  if [[ -n "${FW_WATCHER_PID}" ]]; then
+    kill_tree "${FW_WATCHER_PID}"
+    wait "${FW_WATCHER_PID}" 2>/dev/null || true
+    FW_WATCHER_PID=""
+  fi
+}
+
+stop_destroy_watchdog() {
+  if [[ -n "${DESTROY_WATCHDOG_PID}" ]]; then
+    kill_tree "${DESTROY_WATCHDOG_PID}"
+    wait "${DESTROY_WATCHDOG_PID}" 2>/dev/null || true
+    DESTROY_WATCHDOG_PID=""
+  fi
+}
+
+delete_gke_cluster_with_gcloud() {
+  for attempt in 1 2; do
+    if ! gcloud container clusters describe "${CLUSTER_NAME}" --location="${REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+      return 0
+    fi
+    gcloud container clusters delete "${CLUSTER_NAME}" --location="${REGION}" --project="${PROJECT_ID}" --quiet && return 0
+    echo "gcloud cluster delete attempt ${attempt} failed; waiting 10s before retrying..." >&2
+    sleep 10
+  done
+}
+
+cleanup_bg_jobs() {
+  stop_destroy_watchdog
+  stop_anp_fw_watcher
+}
+trap cleanup_bg_jobs EXIT
+
+# Auto-detect externally enforced firewall rules on GKE ANP VPCs.
+# Override explicitly with PRE_DELETE_GKE_CLUSTER=true|false if needed.
+USE_PRE_DELETE="false"
+if [[ "${PRE_DELETE_GKE_CLUSTER:-auto}" == "true" ]]; then
+  USE_PRE_DELETE="true"
+elif [[ "${PRE_DELETE_GKE_CLUSTER:-auto}" == "auto" && -n "${CLUSTER_HASH}" ]]; then
+  ANP_FIREWALLS=$(gcloud compute firewall-rules list --project="${PROJECT_ID}" \
+    --filter="network ~ gke-anp-${CLUSTER_HASH}" --format="value(name)" 2>/dev/null || true)
+  if [[ -n "${ANP_FIREWALLS}" ]]; then
+    USE_PRE_DELETE="true"
+  fi
+fi
+
+if [[ "${USE_PRE_DELETE}" == "true" ]]; then
+  echo "Detected external firewall rules on GKE ANP networks (gke-anp-${CLUSTER_HASH}). Pre-deleting GKE cluster before running gcluster destroy..."
+  start_anp_fw_watcher
+  delete_gke_cluster_with_gcloud
+  # Stop the ANP watcher before gcluster destroy so no concurrent firewall mutations run.
+  stop_anp_fw_watcher
 fi
 
 echo "Destroying the Cluster Toolkit deployment..."
 if [[ -d "cluster-toolkit/${CLUSTER_NAME}" && -x "cluster-toolkit/gcluster" ]]; then
   cd cluster-toolkit
-  if ! (
+  (
 # [START hypercomputer_gpu_train_qwen_megatron_gke_cluster_cleanup]
 ./gcluster destroy "${CLUSTER_NAME:?}" --robust --auto-approve
 # [END hypercomputer_gpu_train_qwen_megatron_gke_cluster_cleanup]
-  ); then
-    echo "gcluster destroy failed. Removing the GKE cluster with gcloud and retrying..." >&2
-    if gcloud container clusters describe "${CLUSTER_NAME}" --location="${REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
-      gcloud container clusters delete "${CLUSTER_NAME}" --location="${REGION}" --project="${PROJECT_ID}" --quiet || true
+  ) &
+  DESTROY_PID=$!
+  (
+    sleep "${DESTROY_TIMEOUT}"
+    if kill -0 "${DESTROY_PID}" 2>/dev/null; then
+      echo "gcluster destroy exceeded ${DESTROY_TIMEOUT}s; terminating stuck destroy to run fallback..." >&2
+      kill_tree "${DESTROY_PID}"
     fi
-    # Stop the ANP watcher once the GKE cluster is deleted so gcluster destroy retries cleanly.
-    stop_fw_watcher
+  ) &
+  DESTROY_WATCHDOG_PID=$!
+  wait "${DESTROY_PID}"
+  DESTROY_RC=$?
+  stop_destroy_watchdog
+
+  if [[ "${DESTROY_RC}" -ne 0 ]]; then
+    echo "gcluster destroy exited with status ${DESTROY_RC}. Running fallback cluster delete and retry..." >&2
+    if gcloud container clusters describe "${CLUSTER_NAME}" --location="${REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+      start_anp_fw_watcher
+      delete_gke_cluster_with_gcloud
+      stop_anp_fw_watcher
+    fi
     for attempt in 1 2; do
       if ./gcluster destroy "${CLUSTER_NAME:?}" --robust --auto-approve; then
         break
@@ -92,13 +169,13 @@ if [[ -d "cluster-toolkit/${CLUSTER_NAME}" && -x "cluster-toolkit/gcluster" ]]; 
 else
   echo "Deployment directory cluster-toolkit/${CLUSTER_NAME} not found. Checking for live GKE cluster..." >&2
   if gcloud container clusters describe "${CLUSTER_NAME}" --location="${REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
-    gcloud container clusters delete "${CLUSTER_NAME}" --location="${REGION}" --project="${PROJECT_ID}" --quiet || true
+    start_anp_fw_watcher
+    delete_gke_cluster_with_gcloud
+    stop_anp_fw_watcher
   fi
 fi
 
-stop_fw_watcher
-
-# Clean up any dangling GKE ANP subnets, firewall rules, and networks.
+# Clean up any dangling GKE ANP firewall rules, subnets, and networks.
 if [[ -n "${CLUSTER_HASH}" ]]; then
   gcloud compute firewall-rules list --project="${PROJECT_ID}" \
     --filter="network ~ gke-anp-${CLUSTER_HASH}" --format="value(name)" 2>/dev/null \
