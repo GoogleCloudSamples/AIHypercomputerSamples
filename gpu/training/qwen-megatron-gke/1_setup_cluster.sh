@@ -16,16 +16,6 @@
 
 set -euo pipefail
 
-: "${PROJECT_ID:?PROJECT_ID must be set (see 0_env.sh)}"
-: "${REGION:?REGION must be set (see 0_env.sh)}"
-: "${ZONE:?ZONE must be set (see 0_env.sh)}"
-: "${CLUSTER_NAME:?CLUSTER_NAME must be set (see 0_env.sh)}"
-: "${BUCKET_NAME:?BUCKET_NAME must be set (see 0_env.sh)}"
-: "${RESERVATION_NAME:?RESERVATION_NAME must be set (see 0_env.sh)}"
-: "${CLUSTER_TOOLKIT_VERSION:?CLUSTER_TOOLKIT_VERSION must be set (see 0_env.sh)}"
-: "${NODE_COUNT:=2}"
-: "${AUTHORIZED_CIDR:=0.0.0.0/0}"
-
 echo "Downloading Cluster Toolkit ${CLUSTER_TOOLKIT_VERSION}..."
 if [[ ! -x "cluster-toolkit/gcluster" ]]; then
 # [START hypercomputer_gpu_train_qwen_megatron_gke_toolkit_download]
