@@ -66,9 +66,11 @@ start_anp_fw_watcher() {
   # `gcluster destroy --robust` deletes itself; concurrent deletes cause GCE 400).
   (
     while true; do
-      gcloud compute firewall-rules list --project="${PROJECT_ID}" \
-        --filter="network ~ gke-anp-${cluster_hash}" --format="value(name)" 2>/dev/null \
-        | xargs -r gcloud compute firewall-rules delete --project="${PROJECT_ID}" --quiet 2>/dev/null || true
+      rules=$(gcloud compute firewall-rules list --project="${PROJECT_ID}" \
+        --filter="network ~ gke-anp-${cluster_hash}" --format="value(name)" 2>/dev/null || true)
+      if [[ -n "${rules}" ]]; then
+        echo "${rules}" | xargs gcloud compute firewall-rules delete --project="${PROJECT_ID}" --quiet 2>/dev/null || true
+      fi
       sleep 3
     done
   ) &
