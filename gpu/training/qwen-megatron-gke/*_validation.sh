@@ -135,12 +135,13 @@ for step in 51 52 53 54 55; do
   fi
 done
 
-echo "${RESUME_NODE1_LOGS}" | python3 - <<'PYEOF'
+python3 - <(printf '%s\n' "${RESUME_NODE1_LOGS}") <<'PYEOF'
 import math
 import re
 import sys
 
-text = sys.stdin.read()
+with open(sys.argv[1], "r", encoding="utf-8", errors="replace") as f:
+    text = f.read()
 pattern = re.compile(r"iteration\s+(\d+)/\s*\d+.*?lm loss:\s*([0-9eE.+\-nanNaNinfInf]+)")
 losses = {}
 for m in pattern.finditer(text):
