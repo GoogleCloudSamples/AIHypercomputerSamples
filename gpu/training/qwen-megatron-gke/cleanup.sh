@@ -179,15 +179,21 @@ fi
 
 # Clean up any dangling GKE ANP firewall rules, subnets, and networks.
 if [[ -n "${cluster_hash}" ]]; then
-  gcloud compute firewall-rules list --project="${PROJECT_ID}" \
-    --filter="network ~ gke-anp-${cluster_hash}" --format="value(name)" 2>/dev/null \
-    | xargs -r gcloud compute firewall-rules delete --project="${PROJECT_ID}" --quiet 2>/dev/null || true
-  gcloud compute networks subnets list --project="${PROJECT_ID}" --regions="${REGION}" \
-    --filter="network ~ gke-anp-${cluster_hash}" --format="value(name)" 2>/dev/null \
-    | xargs -r gcloud compute networks subnets delete --region="${REGION}" --project="${PROJECT_ID}" --quiet 2>/dev/null || true
-  gcloud compute networks list --project="${PROJECT_ID}" \
-    --filter="name ~ gke-anp-${cluster_hash}" --format="value(name)" 2>/dev/null \
-    | xargs -r gcloud compute networks delete --project="${PROJECT_ID}" --quiet 2>/dev/null || true
+  anp_rules=$(gcloud compute firewall-rules list --project="${PROJECT_ID}" \
+    --filter="network ~ gke-anp-${cluster_hash}" --format="value(name)" 2>/dev/null || true)
+  if [[ -n "${anp_rules}" ]]; then
+    echo "${anp_rules}" | xargs gcloud compute firewall-rules delete --project="${PROJECT_ID}" --quiet 2>/dev/null || true
+  fi
+  anp_subnets=$(gcloud compute networks subnets list --project="${PROJECT_ID}" --regions="${REGION}" \
+    --filter="network ~ gke-anp-${cluster_hash}" --format="value(name)" 2>/dev/null || true)
+  if [[ -n "${anp_subnets}" ]]; then
+    echo "${anp_subnets}" | xargs gcloud compute networks subnets delete --region="${REGION}" --project="${PROJECT_ID}" --quiet 2>/dev/null || true
+  fi
+  anp_networks=$(gcloud compute networks list --project="${PROJECT_ID}" \
+    --filter="name ~ gke-anp-${cluster_hash}" --format="value(name)" 2>/dev/null || true)
+  if [[ -n "${anp_networks}" ]]; then
+    echo "${anp_networks}" | xargs gcloud compute networks delete --project="${PROJECT_ID}" --quiet 2>/dev/null || true
+  fi
 fi
 
 # Fallback sweep for any dangling Cluster Toolkit VPC, router, NAT IPs, or service accounts.
@@ -201,7 +207,7 @@ fi
 nat_ips=$(gcloud compute addresses list --project="${PROJECT_ID}" --regions="${REGION}" \
   --filter="name ~ ^${CLUSTER_NAME}-net-0-nat-ips" --format="value(name)" 2>/dev/null || true)
 if [[ -n "${nat_ips}" ]]; then
-  echo "${nat_ips}" | xargs -r gcloud compute addresses delete --region="${REGION}" --project="${PROJECT_ID}" --quiet 2>/dev/null || true
+  echo "${nat_ips}" | xargs gcloud compute addresses delete --region="${REGION}" --project="${PROJECT_ID}" --quiet 2>/dev/null || true
 fi
 
 if gcloud compute networks subnets describe "${CLUSTER_NAME}-sub-0" --region="${REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
@@ -210,9 +216,11 @@ fi
 
 if gcloud compute networks describe "${CLUSTER_NAME}-net-0" --project="${PROJECT_ID}" >/dev/null 2>&1; then
   for attempt in 1 2 3; do
-    gcloud compute firewall-rules list --project="${PROJECT_ID}" \
-      --filter="network:${CLUSTER_NAME}-net-0" --format="value(name)" 2>/dev/null \
-      | xargs -r gcloud compute firewall-rules delete --project="${PROJECT_ID}" --quiet 2>/dev/null || true
+    net_rules=$(gcloud compute firewall-rules list --project="${PROJECT_ID}" \
+      --filter="network:${CLUSTER_NAME}-net-0" --format="value(name)" 2>/dev/null || true)
+    if [[ -n "${net_rules}" ]]; then
+      echo "${net_rules}" | xargs gcloud compute firewall-rules delete --project="${PROJECT_ID}" --quiet 2>/dev/null || true
+    fi
     if gcloud compute networks delete "${CLUSTER_NAME}-net-0" --project="${PROJECT_ID}" --quiet 2>/dev/null; then
       break
     fi
