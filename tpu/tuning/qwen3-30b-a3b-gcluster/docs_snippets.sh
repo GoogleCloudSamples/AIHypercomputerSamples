@@ -24,6 +24,12 @@ gcloud auth application-default set-quota-project "${PROJECT:?}"
 
 gcloud auth configure-docker gcr.io --quiet
 gcloud auth configure-docker "${REGION:?}-docker.pkg.dev" --quiet
+
+# Verify your Hugging Face token and access to the Qwen3 model
+curl -fsSL -H "Authorization: Bearer ${HF_TOKEN:?}" \
+    "https://huggingface.co/api/whoami-v2" >/dev/null
+curl -fsSL -H "Authorization: Bearer ${HF_TOKEN:?}" \
+    "https://huggingface.co/Qwen/Qwen3-30B-A3B-Instruct-2507/resolve/main/config.json" >/dev/null
 # [END hypercomputer_tpu_tune_qwen3_30b_rl_authenticate]
 
 # [START hypercomputer_tpu_tune_qwen3_30b_rl_copy_blueprint]
@@ -31,9 +37,11 @@ cp examples/gke-tpu-v6e/gke-tpu-v6e-advanced.yaml .
 # [END hypercomputer_tpu_tune_qwen3_30b_rl_copy_blueprint]
 
 # [START hypercomputer_tpu_tune_qwen3_30b_rl_update_blueprint]
-sed -i "s/- storage.objectViewer/- storage.admin/" gke-tpu-v6e-advanced.yaml
-sed -i "s/n2-standard-8/e2-standard-8/" gke-tpu-v6e-advanced.yaml
-sed -i '/system_node_pool_machine_type/a \      system_node_pool_zones: [$(vars.zone)]' gke-tpu-v6e-advanced.yaml
+awk '
+  { gsub(/n2-standard-8/, "e2-standard-8"); gsub(/- storage\.objectViewer/, "- storage.admin"); print }
+  /system_node_pool_machine_type/ { print "      system_node_pool_zones: [$(vars.zone)]" }
+' gke-tpu-v6e-advanced.yaml > gke-tpu-v6e-advanced.yaml.tmp \
+    && mv gke-tpu-v6e-advanced.yaml.tmp gke-tpu-v6e-advanced.yaml
 # [END hypercomputer_tpu_tune_qwen3_30b_rl_update_blueprint]
 
 # [START hypercomputer_tpu_tune_qwen3_30b_rl_create_cluster]
@@ -47,6 +55,12 @@ sed -i '/system_node_pool_machine_type/a \      system_node_pool_zones: [$(vars.
     --vars authorized_cidr="0.0.0.0/0" \
     --vars reservation="${RESERVATION:-}" \
     -l IGNORE --auto-approve -w
+
+# Verify that the cluster status is RUNNING
+gcloud container clusters describe "${CLUSTER_NAME:?}" \
+    --location="${REGION:?}" \
+    --project="${PROJECT:?}" \
+    --format="value(status)"
 # [END hypercomputer_tpu_tune_qwen3_30b_rl_create_cluster]
 
 # [START hypercomputer_tpu_tune_qwen3_30b_rl_configure_defaults]
@@ -108,6 +122,14 @@ gcloud storage ls -l --readable-sizes "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/hf-t
 # [START hypercomputer_tpu_tune_qwen3_30b_rl_cleanup_storage_v2]
 ./gcluster destroy "${CLUSTER_NAME:?}" --robust --auto-approve
 gcloud storage rm -r "gs://${GCS_BUCKET:?}"
+
+# Verify that the cluster and bucket are deleted
+gcloud container clusters list \
+    --project="${PROJECT:?}" \
+    --filter="name=${CLUSTER_NAME:?}"
+gcloud storage buckets list \
+    --project="${PROJECT:?}" \
+    --filter="name=${GCS_BUCKET:?}"
 
 # To delete the local deployment folder and copied blueprint
 rm -rf .ghpc "${CLUSTER_NAME:?}" gke-tpu-v6e-advanced.yaml

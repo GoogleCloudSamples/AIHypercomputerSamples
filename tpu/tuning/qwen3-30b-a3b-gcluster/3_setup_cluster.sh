@@ -19,7 +19,9 @@ set -euo pipefail
 echo "[$(date)] ==================== Preparing gcluster blueprint... ===================="
 echo "[$(date)] ==================== Configuring blueprint... ===================="
 # Change n2-standard-8 to e2-standard-8
-sed -i "s/n2-standard-8/e2-standard-8/" examples/gke-tpu-v6e/gke-tpu-v6e-advanced.yaml
+awk '{ gsub(/n2-standard-8/, "e2-standard-8"); print }' \
+  examples/gke-tpu-v6e/gke-tpu-v6e-advanced.yaml > examples/gke-tpu-v6e/gke-tpu-v6e-advanced.yaml.tmp \
+  && mv examples/gke-tpu-v6e/gke-tpu-v6e-advanced.yaml.tmp examples/gke-tpu-v6e/gke-tpu-v6e-advanced.yaml
 
 echo "[$(date)] ==================== Deploying cluster with gcluster... ===================="
 ./gcluster deploy examples/gke-tpu-v6e/gke-tpu-v6e-advanced.yaml \

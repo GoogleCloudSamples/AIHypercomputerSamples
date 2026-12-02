@@ -16,15 +16,15 @@
 
 # [START hypercomputer_tpu_tune_gemma4_26b_rl_env_v2]
 export PROJECT="YOUR_PROJECT_ID"
-export REGION="YOUR_REGION"
-export ZONE="YOUR_ZONE"
-export CLUSTER_NAME="YOUR_CLUSTER_NAME"
-export GCS_BUCKET="YOUR_BUCKET_NAME"
+export REGION="YOUR_REGION" # for example, us-east5
+export ZONE="YOUR_ZONE" # for example, us-east5-a
+export CLUSTER_NAME="YOUR_CLUSTER_NAME" # maximum 20 chars; start with a-z; only a-z, 0-9, -
+export GCS_BUCKET="YOUR_BUCKET_NAME" # globally unique Cloud Storage bucket name
 export CLOUD_IMAGE_NAME="us-docker.pkg.dev/cloud-tpu-images/maxtext-images/tpu_post_training:0.2.4"
 export COMPUTE_TYPE="ct6e-standard-4t"
 export TOPOLOGY="4x8"
 export CLUSTER_NODEPOOL_COUNT=1
-export RESERVATION="YOUR_RESERVATION_NAME"
+export RESERVATION="YOUR_RESERVATION_NAME" # pre-existing v6e-32 TPU reservation name
 export MODEL_NAME="gemma4-26b"
 export NUM_BATCHES=50
 export CLUSTER_TOOLKIT_VERSION="v1.103.0"

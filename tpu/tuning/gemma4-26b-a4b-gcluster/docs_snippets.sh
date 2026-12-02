@@ -24,24 +24,34 @@ gcloud auth application-default set-quota-project "${PROJECT:?}"
 
 gcloud auth configure-docker gcr.io --quiet
 gcloud auth configure-docker "${REGION:?}-docker.pkg.dev" --quiet
+
+# Verify your Hugging Face token and access to the Gemma 4 model
+curl -fsSL -H "Authorization: Bearer ${HF_TOKEN:?}" \
+    "https://huggingface.co/api/whoami-v2" >/dev/null
+curl -fsSL -H "Authorization: Bearer ${HF_TOKEN:?}" \
+    "https://huggingface.co/google/gemma-4-26b-a4b-it/resolve/main/config.json" >/dev/null
 # [END hypercomputer_tpu_tune_gemma4_26b_rl_authenticate]
 
 # [START hypercomputer_tpu_tune_gemma4_26b_rl_create_cluster]
 TMP_DIR=$(mktemp -d)
 BLUEPRINT_FILE="${TMP_DIR}/gke-tpu-v6e-advanced.yaml"
 
-cp ./examples/gke-tpu-v6e/gke-tpu-v6e-advanced.yaml "${BLUEPRINT_FILE}"
-
-# Change n2-standard-8 to e2-standard-8 to avoid GCE_STOCKOUT in some regions
-sed -i "s/n2-standard-8/e2-standard-8/" "${BLUEPRINT_FILE}"
-# Pin system node pool to a single zone to avoid cross-zone stockouts
-sed -i '/system_node_pool_machine_type/a \      system_node_pool_zones: [$(vars.zone)]' "${BLUEPRINT_FILE}"
-# Grant the GKE Node Pool Service Account storage.admin access for checkpoint writes
-sed -i "s/- storage.objectViewer/- storage.admin/" "${BLUEPRINT_FILE}"
+# Switch the system node pool to e2-standard-8 pinned to ZONE and grant
+# storage.admin to the node pool service account for checkpoint writes
+awk '
+  { gsub(/n2-standard-8/, "e2-standard-8"); gsub(/- storage\.objectViewer/, "- storage.admin"); print }
+  /system_node_pool_machine_type/ { print "      system_node_pool_zones: [$(vars.zone)]" }
+' ./examples/gke-tpu-v6e/gke-tpu-v6e-advanced.yaml > "${BLUEPRINT_FILE}"
 
 ./gcluster deploy "${BLUEPRINT_FILE}" \
     --vars "project_id=${PROJECT:?},deployment_name=${CLUSTER_NAME:?},region=${REGION:?},zone=${ZONE:?},num_slices=${CLUSTER_NODEPOOL_COUNT:?},tpu_topology=${TOPOLOGY:?},authorized_cidr=0.0.0.0/0,reservation=${RESERVATION:-}" \
     -l IGNORE --auto-approve -w
+
+# Verify that the cluster status is RUNNING
+gcloud container clusters describe "${CLUSTER_NAME:?}" \
+    --location="${REGION:?}" \
+    --project="${PROJECT:?}" \
+    --format="value(status)"
 # [END hypercomputer_tpu_tune_gemma4_26b_rl_create_cluster]
 
 # [START hypercomputer_tpu_tune_gemma4_26b_rl_configure_defaults]
@@ -104,6 +114,14 @@ gcloud storage ls -l --readable-sizes "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/hf-t
 # [START hypercomputer_tpu_tune_gemma4_26b_rl_cleanup_storage_v2]
 ./gcluster destroy "${CLUSTER_NAME:?}" --robust --auto-approve
 gcloud storage rm -r "gs://${GCS_BUCKET:?}"
+
+# Verify that the cluster and bucket are deleted
+gcloud container clusters list \
+    --project="${PROJECT:?}" \
+    --filter="name=${CLUSTER_NAME:?}"
+gcloud storage buckets list \
+    --project="${PROJECT:?}" \
+    --filter="name=${GCS_BUCKET:?}"
 
 # To delete the local deployment folder
 rm -rf .ghpc "${CLUSTER_NAME:?}"
