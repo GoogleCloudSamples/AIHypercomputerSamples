@@ -20,8 +20,8 @@ gcloud auth application-default login
 # [END hypercomputer_gpu_train_qwen_megatron_gke_auth]
 
 # [START hypercomputer_gpu_train_qwen_megatron_gke_download_manifests]
-curl -LO https://raw.githubusercontent.com/GoogleCloudSamples/AIHypercomputerSamples/main/gpu/training/qwen-megatron-gke/qwen3-data-prep.yaml
-curl -LO https://raw.githubusercontent.com/GoogleCloudSamples/AIHypercomputerSamples/main/gpu/training/qwen-megatron-gke/qwen3-30b-a3b-pretrain-jobset.yaml
+curl -fLO https://raw.githubusercontent.com/GoogleCloudSamples/AIHypercomputerSamples/main/gpu/training/qwen-megatron-gke/qwen3-data-prep.yaml
+curl -fLO https://raw.githubusercontent.com/GoogleCloudSamples/AIHypercomputerSamples/main/gpu/training/qwen-megatron-gke/qwen3-30b-a3b-pretrain-jobset.yaml
 # [END hypercomputer_gpu_train_qwen_megatron_gke_download_manifests]
 
 # Optional (run from the cluster-toolkit/ directory): Verify GPUDirect RDMA (gIB) bandwidth with the bundled 2-node NCCL test
