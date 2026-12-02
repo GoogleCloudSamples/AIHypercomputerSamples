@@ -37,10 +37,30 @@ gcloud services enable compute.googleapis.com --project="${PROJECT:?}"
 PROJECT_NUMBER=$(gcloud projects describe "${PROJECT:?}" --format="value(projectNumber)")
 BUILD_SA="${PROJECT_NUMBER}-compute@developer.gserviceaccount.com"
 
+add_iam_binding_with_retry() {
+  local member="$1"
+  local role="$2"
+  local max_attempts=5
+  local attempt=1
+  local delay=2
+
+  until gcloud projects add-iam-policy-binding "${PROJECT:?}" \
+      --member="${member}" \
+      --role="${role}" --quiet > /dev/null; do
+    if [ "${attempt}" -ge "${max_attempts}" ]; then
+      echo "Error: Failed to grant ${role} to ${member} after ${max_attempts} attempts." >&2
+      return 1
+    fi
+    local sleep_time=$((delay + RANDOM % 3))
+    echo "Retrying IAM binding (${role} for ${member}) in ${sleep_time}s... (Attempt $((attempt + 1)) of ${max_attempts})" >&2
+    sleep "${sleep_time}"
+    delay=$((delay * 2))
+    attempt=$((attempt + 1))
+  done
+}
+
 for role in roles/storage.objectViewer roles/logging.logWriter roles/artifactregistry.writer; do
-  gcloud projects add-iam-policy-binding "${PROJECT:?}" \
-    --member="serviceAccount:${BUILD_SA}" \
-    --role="${role}" --quiet > /dev/null
+  add_iam_binding_with_retry "serviceAccount:${BUILD_SA}" "${role}"
 done
 
 echo "[$(date)] ==================== Deploying cluster with gcluster... ===================="
@@ -63,8 +83,8 @@ gcloud auth configure-docker gcr.io --quiet
 gcloud auth configure-docker "${REGION:?}-docker.pkg.dev" --quiet
 
 # Grant storage.admin to GKE service accounts
-gcloud projects add-iam-policy-binding "${PROJECT:?}" --member="serviceAccount:${CLUSTER_NAME:?}-gke-wl-sa@${PROJECT}.iam.gserviceaccount.com" --role="roles/storage.admin" --quiet || true
-gcloud projects add-iam-policy-binding "${PROJECT:?}" --member="serviceAccount:${CLUSTER_NAME:?}-gke-np-sa@${PROJECT}.iam.gserviceaccount.com" --role="roles/storage.admin" --quiet || true
+add_iam_binding_with_retry "serviceAccount:${CLUSTER_NAME:?}-gke-wl-sa@${PROJECT}.iam.gserviceaccount.com" "roles/storage.admin" || true
+add_iam_binding_with_retry "serviceAccount:${CLUSTER_NAME:?}-gke-np-sa@${PROJECT}.iam.gserviceaccount.com" "roles/storage.admin" || true
 
 echo "[$(date)] ==================== Cluster deployment completed. ===================="
 
