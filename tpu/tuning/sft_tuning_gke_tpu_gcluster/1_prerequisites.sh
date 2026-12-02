@@ -26,8 +26,10 @@ case "$(uname -s)-$(uname -m)" in
   *) BUNDLE=""; echo "Unsupported platform: $(uname -s)-$(uname -m)" >&2 ;;
 esac
 mkdir -p cluster-toolkit
-curl -fsSL "https://github.com/GoogleCloudPlatform/cluster-toolkit/releases/download/${CLUSTER_TOOLKIT_VERSION:?}/${BUNDLE:?}" \
-  | tar -xz -C cluster-toolkit
+curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o "${BUNDLE:?}" \
+  "https://github.com/GoogleCloudPlatform/cluster-toolkit/releases/download/${CLUSTER_TOOLKIT_VERSION:?}/${BUNDLE:?}"
+tar -xzf "${BUNDLE}" -C cluster-toolkit
+rm -f "${BUNDLE}"
 cd cluster-toolkit
 # [END hypercomputer_tpu_sft_gcluster_install_dependencies_v2]
 cp -r gcluster examples community ..
