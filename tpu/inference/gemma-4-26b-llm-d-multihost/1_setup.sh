@@ -16,6 +16,12 @@
 
 set -euo pipefail
 
+# Install Helm
+if ! command -v helm >/dev/null 2>&1; then
+  echo "[$(date)] ==================== Installing helm... ===================="
+  curl -fsSL https://raw.githubusercontent.com/helm/helm/main/scripts/get-helm-3 | bash
+fi
+
 echo "[$(date)] ==================== Creating GKE Standard cluster ${CLUSTER_NAME}... ===================="
 if ! gcloud container clusters describe "${CLUSTER_NAME}" --location="${REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
   # [START hypercomputer_tpu_infer_gemma4_26b_llm_d_cluster_create]

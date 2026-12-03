@@ -49,7 +49,7 @@ for attempt in $(seq 1 80); do
   if ! active_ops=$(gcloud container operations list \
       --project="${PROJECT_ID}" \
       --location="${REGION}" \
-      --filter="status!=DONE AND targetLink~/clusters/${CLUSTER_NAME}(/|$)" \
+      --filter="status!=DONE AND targetLink~\"(^|/)${CLUSTER_NAME}(/|$)\"" \
       --format="value(name)" 2>/dev/null); then
     echo "  Warning: failed to list GKE operations (attempt ${attempt}/80), retrying in 15s..."
     sleep 15
@@ -69,5 +69,15 @@ gcloud container clusters delete "${CLUSTER_NAME}" \
   --project="${PROJECT_ID}" \
   --quiet || true
 # [END hypercomputer_tpu_infer_gemma4_26b_llm_d_cluster_cleanup]
+
+# Retry if the delete hit an operation that started after the wait above
+for attempt in 1 2 3; do
+  gcloud container clusters describe "${CLUSTER_NAME}" \
+    --location="${REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1 || break
+  echo "Cluster ${CLUSTER_NAME} still exists; retrying delete in 60s (attempt ${attempt}/3)..."
+  sleep 60
+  gcloud container clusters delete "${CLUSTER_NAME}" \
+    --location="${REGION}" --project="${PROJECT_ID}" --quiet || true
+done
 
 echo "[$(date)] ==================== Cleanup complete. ===================="
