@@ -39,5 +39,5 @@ kubectl logs -f -l jobset.sigs.k8s.io/jobset-name=qwen3-30b-a3b,batch.kubernetes
 
 # Stream live Node 0 logs while waiting for checkpoint resumption
 # [START hypercomputer_gpu_train_qwen_megatron_gke_resume_logs_live]
-kubectl logs -f -l jobset.sigs.k8s.io/jobset-name=qwen3-30b-a3b,batch.kubernetes.io/job-completion-index=0 -c megatron-bridge
+kubectl logs -f --tail=-1 -l jobset.sigs.k8s.io/jobset-name=qwen3-30b-a3b,batch.kubernetes.io/job-completion-index=0 -c megatron-bridge
 # [END hypercomputer_gpu_train_qwen_megatron_gke_resume_logs_live]
