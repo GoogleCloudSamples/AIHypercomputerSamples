@@ -1,0 +1,74 @@
+#  Copyright 2026 Google LLC
+#
+#  Licensed under the Apache License, Version 2.0 (the "License");
+#  you may not use this file except in compliance with the License.
+#  You may obtain a copy of the License at
+#
+#      http://www.apache.org/licenses/LICENSE-2.0
+#
+#  Unless required by applicable law or agreed to in writing, software
+#  distributed under the License is distributed on an "AS IS" BASIS,
+#  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+#  See the License for the specific language governing permissions and
+#  limitations under the License.
+
+# [START hypercomputer_tpu_infer_gemma4_26b_llm_d_router_values_yaml]
+router:
+  # Keep everything namespace-scoped (no InferencePool CRDs or ClusterRoles required)
+  inferencePool:
+    create: false
+  monitoring:
+    prometheus:
+      auth:
+        enabled: false
+  # Fail loud with 5xx if EPP is down rather than silently bypassing EPP
+  proxy:
+    failOpen: false
+    resources:
+      requests:
+        cpu: "1"
+        memory: 2Gi
+      limits:
+        memory: 8Gi
+  # Expose http://<RUN_NAME>-epp:8000 to Envoy Proxy :8081
+  extraServicePorts:
+    - name: http
+      port: 8000
+      protocol: TCP
+      targetPort: 8081
+  # Endpoint Picker configurations
+  epp:
+    resources:
+      requests:
+        cpu: "1"
+        memory: 2Gi
+      limits:
+        memory: 8Gi
+    pluginsConfigFile: "gemma4-plugins.yaml"
+    pluginsCustomConfig:
+      gemma4-plugins.yaml: |
+        apiVersion: llm-d.ai/v1
+        kind: EndpointPickerConfig
+        plugins:
+        - type: approx-prefix-cache-producer
+          parameters:
+            blockSizeTokens: 256
+            maxPrefixTokensToMatch: 10240
+        - type: inflight-load-producer
+        - type: prefix-cache-affinity-filter
+          parameters:
+            peakPrefillThroughput: 31848
+        - type: token-load-scorer
+        schedulingProfiles:
+        - name: default
+          plugins:
+          - pluginRef: prefix-cache-affinity-filter
+          - pluginRef: token-load-scorer
+  modelServers:
+    protocol: http
+    targetPorts:
+      - number: 8000
+    matchLabels:
+      # Route only to the Ray Head pods (worker 0) where `vllm serve` listens
+      leaderworkerset.sigs.k8s.io/worker-index: "0"
+# [END hypercomputer_tpu_infer_gemma4_26b_llm_d_router_values_yaml]

@@ -1,0 +1,72 @@
+#  Copyright 2026 Google LLC
+#
+#  Licensed under the Apache License, Version 2.0 (the "License");
+#  you may not use this file except in compliance with the License.
+#  You may obtain a copy of the License at
+#
+#      http://www.apache.org/licenses/LICENSE-2.0
+#
+#  Unless required by applicable law or agreed to in writing, software
+#  distributed under the License is distributed on an "AS IS" BASIS,
+#  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+#  See the License for the specific language governing permissions and
+#  limitations under the License.
+
+# [START hypercomputer_tpu_infer_gemma4_26b_llm_d_benchmark_yaml]
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: ${RUN_NAME}-bench
+  labels:
+    run: ${RUN_NAME}
+spec:
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        run: ${RUN_NAME}
+    spec:
+      restartPolicy: Never
+      containers:
+        - name: vllm-bench
+          image: ${VLLM_IMAGE}
+          resources:
+            requests: { cpu: "2", memory: "4Gi" }
+            limits: { cpu: "4", memory: "12Gi" }
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              set -euo pipefail
+              ROUTER_URL="http://${RUN_NAME}-epp:8000"
+              echo "Waiting for llm-d router + Gemma 4 replicas at ${ROUTER_URL}/v1/models ..."
+              until curl -sf "${ROUTER_URL}/v1/models" | grep -q "${MODEL}"; do
+                sleep 15
+              done
+              echo "Endpoint is Ready! Running vllm bench serve..."
+              vllm bench serve \
+                --backend openai-chat \
+                --base-url "${ROUTER_URL}" \
+                --endpoint /v1/chat/completions \
+                --model "${MODEL}" \
+                --tokenizer "${MODEL}" \
+                --dataset-name random \
+                --seed 42 \
+                --random-input-len 8192 \
+                --random-output-len 1024 \
+                --ignore-eos \
+                --max-concurrency 64 \
+                --num-prompts 512 \
+                --percentile-metrics ttft,tpot,itl,e2el
+          env:
+            - name: PYTHONUNBUFFERED
+              value: "1"
+            - name: HF_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: ${RUN_NAME}-hf-secret
+                  key: hf_api_token
+            - name: VLLM_TARGET_DEVICE
+              value: "cpu"
+            - name: TORCH_DEVICE_BACKEND_AUTOLOAD
+              value: "0"
+# [END hypercomputer_tpu_infer_gemma4_26b_llm_d_benchmark_yaml]
