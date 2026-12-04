@@ -29,6 +29,7 @@ echo "[$(date)] ==================== Cloning TorchTitan... ===================="
 # [START hypercomputer_tpu_train_muse_glimmer_30b_clone_torchtitan]
 git clone https://github.com/google-pytorch/torchtitan.git
 cd torchtitan && git checkout torch-tpu-v0.2.0
+sed -i 's/libtpu==0.0.50/libtpu==0.0.54/' torchtitan/experiments/tpu/requirements.txt
 # [END hypercomputer_tpu_train_muse_glimmer_30b_clone_torchtitan]
 
 echo "[$(date)] ==================== Writing Cloud Build configuration... ===================="
