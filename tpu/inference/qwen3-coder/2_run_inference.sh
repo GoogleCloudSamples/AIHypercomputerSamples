@@ -15,6 +15,30 @@
 set -euo pipefail
 
 if [ "${TPU_TYPE}" == "v7x" ]; then
+  MANIFEST="qwen3-coder-480b-multihost-disagg-v7x.yaml"
+elif [ "${TPU_TYPE}" == "v6e" ]; then
+  MANIFEST="qwen3-coder-30b-multihost-disagg-v6e-2x4.yaml"
+else
+  echo "Unsupported TPU_TYPE: ${TPU_TYPE}"
+  exit 1
+fi
+
+# Retry a server-side dry run until the LWS admission webhook is reachable from the API server
+echo "Waiting for the LWS admission webhook to accept requests..."
+for attempt in $(seq 1 20); do
+  if envsubst '$SGLANG_IMAGE' < "${MANIFEST}" | kubectl apply --dry-run=server -f - > /dev/null; then
+    echo "LWS admission webhook is reachable."
+    break
+  fi
+  if [ "${attempt}" -eq 20 ]; then
+    echo "LWS admission webhook is still unreachable after ${attempt} attempts."
+    exit 1
+  fi
+  echo "Server-side dry run failed (attempt ${attempt}/20), retrying in 30s..."
+  sleep 30
+done
+
+if [ "${TPU_TYPE}" == "v7x" ]; then
 # [START hypercomputer_tpu_infer_qwen3_coder_apply_manifest]
 envsubst '$SGLANG_IMAGE' < qwen3-coder-480b-multihost-disagg-v7x.yaml | kubectl apply -f -
 # [END hypercomputer_tpu_infer_qwen3_coder_apply_manifest]
