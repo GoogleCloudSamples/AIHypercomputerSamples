@@ -25,7 +25,7 @@ fi
 
 source env/bin/activate
 pip3 install --upgrade pip
-pip3 install ray[default]
+pip3 install "ray[default]==2.47.0"
 # [END hypercomputer_gpu_train_ray_verl_auto_create_env]  
 
 # 1. Modify runtime-env.yaml based on GPU type if needed

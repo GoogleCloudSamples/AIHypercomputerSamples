@@ -96,8 +96,9 @@ spec:
                 export VLLM_HOST_IP=$(hostname -I | awk '{print $1}')
                 echo "=== Starting Optimized vLLM Server with Ray (Leader, rank 0) ==="
                 echo "Host IP: ${VLLM_HOST_IP}"
-                # 0. Install Ray with Compiled Graph support (not pre-installed in vLLM 0.28.0 image)
-                uv pip install --system "ray[cgraph]"
+                # 0. Install pinned Ray with Compiled Graph support (not pre-installed in vLLM 0.28.0 image;
+                #    Ray 2.61+ enables token auth by default across multi-node clusters)
+                uv pip install --system "ray[cgraph]==2.60.1"
                 # 1. Start Ray head on port 6379 and wait until all 2 nodes (16 GPUs) join
                 bash /vllm-workspace/examples/ray_serving/multi-node-serving.sh leader \
                   --ray_cluster_size=2 \
@@ -225,8 +226,9 @@ spec:
                 export VLLM_HOST_IP=$(hostname -I | awk '{print $1}')
                 echo "=== Starting Optimized vLLM Ray Worker (rank 1) ==="
                 echo "Host IP: ${VLLM_HOST_IP}"
-                # 0. Install Ray with Compiled Graph support (not pre-installed in vLLM 0.28.0 image)
-                uv pip install --system "ray[cgraph]"
+                # 0. Install pinned Ray with Compiled Graph support (not pre-installed in vLLM 0.28.0 image;
+                #    Ray 2.61+ enables token auth by default across multi-node clusters)
+                uv pip install --system "ray[cgraph]==2.60.1"
                 # Join the Leader's Ray cluster and block so the container stays alive
                 exec bash /vllm-workspace/examples/ray_serving/multi-node-serving.sh worker \
                   --ray_address=vllm-r1-leader \
