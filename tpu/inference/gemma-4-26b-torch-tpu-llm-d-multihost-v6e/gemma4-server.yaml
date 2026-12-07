@@ -1,0 +1,171 @@
+#  Copyright 2026 Google LLC
+#
+#  Licensed under the Apache License, Version 2.0 (the "License");
+#  you may not use this file except in compliance with the License.
+#  You may obtain a copy of the License at
+#
+#      http://www.apache.org/licenses/LICENSE-2.0
+#
+#  Unless required by applicable law or agreed to in writing, software
+#  distributed under the License is distributed on an "AS IS" BASIS,
+#  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+#  See the License for the specific language governing permissions and
+#  limitations under the License.
+
+# [START hypercomputer_tpu_infer_gemma4_26b_llm_d_server_yaml]
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: ${RUN_NAME}-hyperdisk-balanced
+  labels:
+    run: ${RUN_NAME}
+provisioner: pd.csi.storage.gke.io
+parameters:
+  type: hyperdisk-balanced
+reclaimPolicy: Delete
+volumeBindingMode: WaitForFirstConsumer
+allowVolumeExpansion: true
+---
+apiVersion: leaderworkerset.x-k8s.io/v1
+kind: LeaderWorkerSet
+metadata:
+  name: ${RUN_NAME}-server
+  labels:
+    run: ${RUN_NAME}
+  annotations:
+    # Ensures both hosts of each replica land on the same 2x4 node pool (same ICI slice)
+    leaderworkerset.sigs.k8s.io/exclusive-topology: cloud.google.com/gke-nodepool
+spec:
+  replicas: 2                     # two independent 2x4 slices behind llm-d
+  leaderWorkerTemplate:
+    size: 2                       # two ct6e-standard-4t hosts (4 chips each = 8 chips) per slice
+    restartPolicy: RecreateGroupOnPodRestart
+    volumeClaimTemplates:
+      - metadata:
+          name: data-volume
+        spec:
+          accessModes: ["ReadWriteOnce"]
+          storageClassName: ${RUN_NAME}-hyperdisk-balanced
+          resources:
+            requests:
+              storage: 200Gi
+    persistentVolumeClaimRetentionPolicy:
+      whenDeleted: Delete
+      whenScaled: Delete
+    workerTemplate:
+      metadata:
+        labels:
+          run: ${RUN_NAME}
+      spec:
+        nodeSelector:
+          cloud.google.com/gke-tpu-accelerator: tpu-v6e-slice
+          cloud.google.com/gke-tpu-topology: 2x4
+        tolerations:
+          - key: "google.com/tpu"
+            operator: "Exists"
+            effect: "NoSchedule"
+          - key: "cloud.google.com/gke-spot"
+            operator: "Equal"
+            value: "true"
+            effect: "NoSchedule"
+        containers:
+          - name: vllm-torchtpu
+            image: ${VLLM_IMAGE}
+            securityContext:
+              privileged: true
+            command: ["/bin/bash", "-c"]
+            args:
+              - |
+                set -euo pipefail
+                mkdir -p /data/tmp /data/vllm_cache
+                export TMPDIR=/data/tmp
+                unset TPU_VISIBLE_CHIPS
+                MODEL_DIR="/data/models/${MODEL}"
+                echo "=== Downloading ${MODEL} on ${HOSTNAME} (worker ${LWS_WORKER_INDEX}) ==="
+                until hf download "${MODEL}" --local-dir "${MODEL_DIR}"; do
+                  echo "Download failed; retrying in 30s..."
+                  sleep 30
+                done
+                if [ "${LWS_WORKER_INDEX}" = "0" ]; then
+                  echo "=== Worker 0: Starting Ray Head on ${HOSTNAME} ==="
+                  ray start --head --port=6379
+                  echo "Waiting for all 8 TPU chips in the 2x4 slice to join Ray..."
+                  until ray status 2>/dev/null | grep -E -q "/8(\.0)? TPU"; do
+                    sleep 5
+                  done
+                  ray status
+                  export RAY_ADDRESS="127.0.0.1:6379"
+                  # Text-only Gemma 4 configuration.
+                  # For multimodal image inputs: remove --hf-overrides and add --mm-processor-cache-gb=20.
+                  exec vllm serve "${MODEL_DIR}" \
+                    --served-model-name="${MODEL}" \
+                    --host=0.0.0.0 \
+                    --port=8000 \
+                    --tensor-parallel-size=8 \
+                    --distributed-executor-backend=ray \
+                    --kv-cache-dtype=fp8 \
+                    --gpu-memory-utilization=0.90 \
+                    --block-size=256 \
+                    --max-model-len=10240 \
+                    --max-num-seqs=64 \
+                    --max-num-batched-tokens=8192 \
+                    --no-enable-prefix-caching \
+                    --attention-backend=CUSTOM \
+                    --async-scheduling \
+                    --disable-access-log-for-endpoints=/health,/metrics,/v1/models \
+                    --hf-overrides='{"architectures": ["Gemma4ForCausalLM"]}'
+                else
+                  echo "=== Worker 1: Waiting for Ray Head at ${LWS_LEADER_ADDRESS}:6379 ==="
+                  until ray start --block --address="${LWS_LEADER_ADDRESS}:6379"; do
+                    echo "Waiting for Ray head at ${LWS_LEADER_ADDRESS}:6379..."
+                    sleep 5
+                  done
+                fi
+            env:
+              - name: HF_TOKEN
+                valueFrom:
+                  secretKeyRef:
+                    name: ${RUN_NAME}-hf-secret
+                    key: hf_api_token
+              - name: TPU_MULTIHOST_BACKEND
+                value: "ray"
+              - name: RAY_EXPERIMENTAL_NOSET_TPU_VISIBLE_CHIPS
+                value: "1"
+              - name: VLLM_CACHE_ROOT
+                value: "/data/vllm_cache"
+              - name: VLLM_PLUGINS
+                value: "torchtpu"
+              - name: VLLM_ENGINE_READY_TIMEOUT_S
+                value: "6000"
+              - name: HF_HOME
+                value: "/data/hf_cache"
+            ports:
+              - name: http
+                containerPort: 8000
+              - name: ray-gcs
+                containerPort: 6379
+            resources:
+              requests:
+                google.com/tpu: "4"
+              limits:
+                google.com/tpu: "4"
+            # Worker 0 only becomes Ready (and enters EPP routing) once /v1/models returns 200
+            readinessProbe:
+              exec:
+                command:
+                  - /bin/bash
+                  - -c
+                  - 'if [ "${LWS_WORKER_INDEX}" = "0" ]; then curl -sf http://127.0.0.1:8000/v1/models >/dev/null; fi'
+              initialDelaySeconds: 20
+              periodSeconds: 10
+              timeoutSeconds: 5
+            volumeMounts:
+              - name: data-volume
+                mountPath: /data
+              - name: dshm
+                mountPath: /dev/shm
+        volumes:
+          - name: dshm
+            emptyDir:
+              medium: Memory
+# [END hypercomputer_tpu_infer_gemma4_26b_llm_d_server_yaml]

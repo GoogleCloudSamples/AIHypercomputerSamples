@@ -1,0 +1,4 @@
+# Mandatory run annotation for the sample validation suite.
+# Cluster and node pools (~25 min) + model download and XLA compilation
+# (~15-25 min) + 8k/1k benchmark (~10 min) + cleanup (~15 min), with headroom.
+expected_runtime: 7200  # Expected execution time in seconds (2 hours)
