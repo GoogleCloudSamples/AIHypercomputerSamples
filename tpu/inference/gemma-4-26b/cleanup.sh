@@ -37,7 +37,7 @@ for attempt in $(seq 1 80); do
   if ! ACTIVE_OPS=$(gcloud container operations list \
       --project="${PROJECT_ID}" \
       --location="${REGION}" \
-      --filter="status!=DONE AND targetLink~/clusters/${CLUSTER_NAME}(/|$)" \
+      --filter="status!=DONE AND targetLink~\"/clusters/${CLUSTER_NAME}(/|$)\"" \
       --format="value(name)" 2>/dev/null); then
     echo "  Warning: failed to list GKE operations (attempt ${attempt}/80), retrying in 15s..."
     sleep 15
