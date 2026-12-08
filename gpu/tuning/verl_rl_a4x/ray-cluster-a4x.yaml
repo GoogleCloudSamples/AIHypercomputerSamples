@@ -1,0 +1,180 @@
+# Copyright 2026 Google LLC
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#      http://www.apache.org/licenses/LICENSE-2.0
+#
+# Unless required by applicable law or agreed to in writing, software
+# distributed under the License is distributed on an "AS IS" BASIS,
+# WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+# See the License for the specific language governing permissions and
+# limitations under the License.
+
+# [START hypercomputer_gpu_train_ray_verl_a4x_ray_cluster]
+apiVersion: ray.io/v1
+kind: RayCluster
+metadata:
+  name: gb200-ray-cluster
+  namespace: ${NAMESPACE}
+spec:
+  rayVersion: '2.55.1'
+  headGroupSpec:
+    rayStartParams:
+      dashboard-host: '0.0.0.0'
+      num-cpus: "0"
+    template:
+      metadata:
+        annotations:
+          gke-gcsfuse/volumes: "true"
+      spec:
+        serviceAccountName: ${KSA_NAME}
+        nodeSelector:
+          cloud.google.com/gke-accelerator: nvidia-gb200
+        tolerations:
+        - key: nvidia.com/gpu
+          operator: Exists
+          effect: NoSchedule
+        - key: kubernetes.io/arch
+          operator: Exists
+          effect: NoSchedule
+        containers:
+        - name: ray-head
+          image: ${VERL_IMAGE}
+          # Install verl v0.9.1 and Qwen3.5 (Gated DeltaNet) runtime dependencies
+          # not bundled in the aarch64 base image.
+          lifecycle:
+            postStart:
+              exec:
+                command:
+                - /bin/bash
+                - -c
+                - pip3 install --quiet --no-deps TransferQueue==0.1.8 transformers==5.5.3 flash-linear-attention==0.5.2 fla-core==0.5.2
+          ports:
+          - containerPort: 6379
+            name: gcs-server
+          - containerPort: 8265
+            name: dashboard
+          - containerPort: 10001
+            name: client
+          resources:
+            limits:
+              cpu: "12"
+              memory: 32Gi
+              ephemeral-storage: 20Gi
+            requests:
+              cpu: "12"
+              memory: 32Gi
+              ephemeral-storage: 20Gi
+          volumeMounts:
+          - mountPath: /tmp/ray
+            name: ray-logs
+          - name: training-bucket-vol
+            mountPath: /data
+        volumes:
+        - name: ray-logs
+          emptyDir: {}
+        - name: training-bucket-vol
+          persistentVolumeClaim:
+            claimName: training-bucket-pvc
+  workerGroupSpecs:
+  - replicas: ${NUM_GPU_NODES}
+    minReplicas: ${NUM_GPU_NODES}
+    maxReplicas: ${NUM_GPU_NODES}
+    groupName: gpu-group
+    rayStartParams:
+      num-cpus: "120"
+    template:
+      metadata:
+        annotations:
+          gke-gcsfuse/volumes: "true"
+      spec:
+        serviceAccountName: ${KSA_NAME}
+        nodeSelector:
+          cloud.google.com/gke-accelerator: nvidia-gb200
+        affinity:
+          podAntiAffinity:
+            requiredDuringSchedulingIgnoredDuringExecution:
+            - labelSelector:
+                matchLabels:
+                  ray.io/group: gpu-group
+              topologyKey: kubernetes.io/hostname
+        tolerations:
+        - key: nvidia.com/gpu
+          operator: Exists
+          effect: NoSchedule
+        - key: kubernetes.io/arch
+          operator: Exists
+          effect: NoSchedule
+        containers:
+        - name: ray-worker
+          image: ${VERL_IMAGE}
+          # Install verl v0.9.1 and Qwen3.5 (Gated DeltaNet) runtime dependencies
+          # not bundled in the aarch64 base image.
+          lifecycle:
+            postStart:
+              exec:
+                command:
+                - /bin/bash
+                - -c
+                - pip3 install --quiet --no-deps TransferQueue==0.1.8 transformers==5.5.3 flash-linear-attention==0.5.2 fla-core==0.5.2
+          env:
+          - name: LD_LIBRARY_PATH
+            value: /usr/local/nvidia/lib64
+          resources:
+            limits:
+              cpu: "120"
+              memory: 600Gi
+              nvidia.com/gpu: "4"
+              ephemeral-storage: 500Gi
+            requests:
+              cpu: "120"
+              memory: 600Gi
+              nvidia.com/gpu: "4"
+              ephemeral-storage: 500Gi
+            claims:
+            - name: rdma-nic-0
+            - name: rdma-nic-1
+            - name: rdma-nic-2
+            - name: rdma-nic-3
+            - name: compute-domain-channel
+          volumeMounts:
+          - name: nvidia
+            mountPath: /usr/local/nvidia
+          - name: gib
+            mountPath: /usr/local/gib
+          - name: shared-memory
+            mountPath: /dev/shm
+          - name: ray-tmp-storage
+            mountPath: /tmp
+          - name: training-bucket-vol
+            mountPath: /data
+        resourceClaims:
+        - name: rdma-nic-0
+          resourceClaimTemplateName: verl-rdma-nic
+        - name: rdma-nic-1
+          resourceClaimTemplateName: verl-rdma-nic
+        - name: rdma-nic-2
+          resourceClaimTemplateName: verl-rdma-nic
+        - name: rdma-nic-3
+          resourceClaimTemplateName: verl-rdma-nic
+        - name: compute-domain-channel
+          resourceClaimTemplateName: verl-compute-domain-channel
+        volumes:
+        - name: gib
+          hostPath:
+            path: /home/kubernetes/bin/gib
+        - name: nvidia
+          hostPath:
+            path: /home/kubernetes/bin/nvidia
+        - name: shared-memory
+          emptyDir:
+            medium: Memory
+            sizeLimit: 200Gi
+        - name: ray-tmp-storage
+          emptyDir: {}
+        - name: training-bucket-vol
+          persistentVolumeClaim:
+            claimName: training-bucket-pvc
+# [END hypercomputer_gpu_train_ray_verl_a4x_ray_cluster]
