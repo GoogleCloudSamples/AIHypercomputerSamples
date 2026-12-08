@@ -46,6 +46,7 @@ envsubst '$MODEL_BUCKET' < deepseek_r1_server.yaml | kubectl delete -f - --ignor
 kubectl delete job download-deepseek-r1 --ignore-not-found || true
 kubectl wait --for=delete pod -l app=vllm-r1 --timeout=120s || true
 kubectl delete secret hf-secret --ignore-not-found || true
+kubectl delete secret ray-auth-secret --ignore-not-found || true
 # [END hypercomputer_gpu_infer_deepseek_r1_workload_cleanup]
 
 if gcloud storage buckets describe "gs://${MODEL_BUCKET}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
