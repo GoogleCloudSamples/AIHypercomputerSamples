@@ -51,6 +51,8 @@ if gcloud container node-pools describe "$NODE_POOL_NAME" --cluster "$CLUSTER_NA
     echo "✓ Node pool '$NODE_POOL_NAME' already exists."
 else
     echo "Creating node pool with 8x B200 GPUs (A4)..."
+    NODEPOOL_CREATE_RC=0
+    set +e
 # [START hypercomputer_gpu_infer_llama4scout_a4_gpu_node_pool_create]
     gcloud container node-pools create "$NODE_POOL_NAME" \
         --cluster="${CLUSTER_NAME}" \
@@ -65,6 +67,86 @@ else
         --enable-gvnic \
         --quiet
 # [END hypercomputer_gpu_infer_llama4scout_a4_gpu_node_pool_create]
+    NODEPOOL_CREATE_RC=$?
+    set -e
+
+    if [[ "${NODEPOOL_CREATE_RC}" -ne 0 ]]; then
+        # gcloud container node-pools create defaults to a 30-minute client polling
+        # timeout, while GKE may keep retrying CREATE_NODE_POOL for ~35 minutes before
+        # finalizing with GCE_STOCKOUT. Wait for an in-flight operation to finish and
+        # emit its describe output to stderr so callers see the underlying GKE error
+        # and cleanup does not race with a still-running operation.
+        OPERATION_ID=$(gcloud container operations list \
+            --location="${CLUSTER_REGION}" \
+            --project="${PROJECT_ID}" \
+            --filter="operationType=CREATE_NODE_POOL AND status!=DONE AND targetLink~\"/clusters/${CLUSTER_NAME}/nodePools/${NODE_POOL_NAME}$\"" \
+            --sort-by="~startTime" \
+            --limit=1 \
+            --format="value(name)" 2>/dev/null || true)
+
+        if [[ -n "${OPERATION_ID}" ]]; then
+            NODEPOOL_WAIT_TIMEOUT_SEC="${NODEPOOL_WAIT_TIMEOUT_SEC:-1800}"
+            POLL_INTERVAL_SEC=15
+            MAX_ATTEMPTS=$(( (NODEPOOL_WAIT_TIMEOUT_SEC + POLL_INTERVAL_SEC - 1) / POLL_INTERVAL_SEC ))
+            OP_STATUS="RUNNING"
+            echo "Node pool creation operation ${OPERATION_ID} is still running; waiting up to ${NODEPOOL_WAIT_TIMEOUT_SEC}s for completion..."
+            for attempt in $(seq 1 "${MAX_ATTEMPTS}"); do
+                if ! OP_STATUS=$(gcloud container operations describe "${OPERATION_ID}" \
+                    --location="${CLUSTER_REGION}" \
+                    --project="${PROJECT_ID}" \
+                    --format="value(status)" 2>/dev/null); then
+                    echo "  Warning: failed to describe operation ${OPERATION_ID} (attempt ${attempt}/${MAX_ATTEMPTS}), retrying in ${POLL_INTERVAL_SEC}s..." >&2
+                    sleep "${POLL_INTERVAL_SEC}"
+                    continue
+                fi
+                if [[ "${OP_STATUS}" == "DONE" ]]; then
+                    break
+                fi
+                echo "  Operation ${OPERATION_ID} status: ${OP_STATUS} (attempt ${attempt}/${MAX_ATTEMPTS}), waiting ${POLL_INTERVAL_SEC}s..."
+                sleep "${POLL_INTERVAL_SEC}"
+            done
+
+            if [[ "${OP_STATUS}" != "DONE" ]]; then
+                echo "ERROR: Node pool creation operation ${OPERATION_ID} did not finish within ${NODEPOOL_WAIT_TIMEOUT_SEC}s." >&2
+                gcloud container operations describe "${OPERATION_ID}" \
+                    --location="${CLUSTER_REGION}" \
+                    --project="${PROJECT_ID}" >&2 || true
+                exit 1
+            fi
+        else
+            # Handle the race where CREATE_NODE_POOL finished just after client timeout.
+            OPERATION_ID=$(gcloud container operations list \
+                --location="${CLUSTER_REGION}" \
+                --project="${PROJECT_ID}" \
+                --filter="operationType=CREATE_NODE_POOL AND targetLink~\"/clusters/${CLUSTER_NAME}/nodePools/${NODE_POOL_NAME}$\"" \
+                --sort-by="~startTime" \
+                --limit=1 \
+                --format="value(name)" 2>/dev/null || true)
+            if [[ -z "${OPERATION_ID}" ]]; then
+                exit "${NODEPOOL_CREATE_RC}"
+            fi
+        fi
+
+        OP_ERROR_CODE=$(gcloud container operations describe "${OPERATION_ID}" \
+            --location="${CLUSTER_REGION}" \
+            --project="${PROJECT_ID}" \
+            --format="value(error.code)" 2>/dev/null || true)
+        NODEPOOL_STATUS=$(gcloud container node-pools describe "${NODE_POOL_NAME}" \
+            --cluster="${CLUSTER_NAME}" \
+            --region="${CLUSTER_REGION}" \
+            --project="${PROJECT_ID}" \
+            --format="value(status)" 2>/dev/null || true)
+
+        if [[ -n "${OP_ERROR_CODE}" ]] || [[ "${NODEPOOL_STATUS}" != "RUNNING" ]]; then
+            echo "ERROR: Node pool '${NODE_POOL_NAME}' creation failed (operation=${OPERATION_ID}, status=${NODEPOOL_STATUS:-UNKNOWN})." >&2
+            gcloud container operations describe "${OPERATION_ID}" \
+                --location="${CLUSTER_REGION}" \
+                --project="${PROJECT_ID}" >&2 || true
+            exit 1
+        fi
+
+        echo "✓ Node pool '${NODE_POOL_NAME}' reached RUNNING state after extended wait."
+    fi
 fi
 
 # 3. Fetch cluster credentials for kubectl
