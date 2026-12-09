@@ -21,9 +21,9 @@ WORKER_SELECTOR="app=vllm-r1,role=worker"
 
 echo "Deploying the vLLM server..."
 # [START hypercomputer_gpu_infer_deepseek_r1_ray_secret_create]
-kubectl create secret generic ray-auth-secret \
-  --from-literal=auth_token="$(openssl rand -hex 32)" \
-  --dry-run=client -o yaml | kubectl apply -f -
+kubectl get secret ray-auth-secret >/dev/null 2>&1 || \
+  kubectl create secret generic ray-auth-secret \
+    --from-literal=auth_token="$(openssl rand -hex 32)"
 # [END hypercomputer_gpu_infer_deepseek_r1_ray_secret_create]
 
 # [START hypercomputer_gpu_infer_deepseek_r1_deploy]
