@@ -94,7 +94,7 @@ else
                 if ! OP_STATUS=$(gcloud container operations describe "${OPERATION_ID}" \
                     --location="${CLUSTER_REGION}" \
                     --project="${PROJECT_ID}" \
-                    --format="value(status)" 2>/dev/null); then
+                    --format="value(status)"); then
                     echo "  Warning: failed to describe operation ${OPERATION_ID} (attempt ${attempt}/${MAX_ATTEMPTS}), retrying in ${POLL_INTERVAL_SEC}s..." >&2
                     sleep "${POLL_INTERVAL_SEC}"
                     continue
