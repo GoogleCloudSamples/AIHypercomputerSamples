@@ -32,7 +32,7 @@ wait_for_gke_operations() {
             --project="${PROJECT_ID}" \
             --location="${CLUSTER_REGION}" \
             --filter="status!=DONE AND targetLink~\"/clusters/${CLUSTER_NAME}(/|$)\"" \
-            --format="value(name)" 2>/dev/null); then
+            --format="value(name)"); then
             echo "  Warning: failed to list GKE operations (attempt ${attempt}/80), retrying in 15s..." >&2
             sleep 15
             continue
