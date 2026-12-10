@@ -72,6 +72,11 @@ spec:
               env:
               - name: PYTHONUNBUFFERED
                 value: "1"
+              - name: RAY_AUTH_TOKEN
+                valueFrom:
+                  secretKeyRef:
+                    name: ray-auth-secret
+                    key: auth_token
               - name: NCCL_DEBUG
                 value: "INFO"
               - name: VLLM_ENGINE_READY_TIMEOUT_S
@@ -201,6 +206,11 @@ spec:
               env:
               - name: PYTHONUNBUFFERED
                 value: "1"
+              - name: RAY_AUTH_TOKEN
+                valueFrom:
+                  secretKeyRef:
+                    name: ray-auth-secret
+                    key: auth_token
               - name: NCCL_DEBUG
                 value: "INFO"
               - name: VLLM_ENGINE_READY_TIMEOUT_S
