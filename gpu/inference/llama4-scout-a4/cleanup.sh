@@ -19,6 +19,34 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 RELEASE_NAME="${USER}-serving-llama-4-a4"
 REPO_NAME=$(basename "${ARTIFACT_REGISTRY}")
+CLEANUP_RC=0
+
+# GKE may still be running an operation (e.g. CREATE_NODE_POOL after a client
+# timeout or RESIZE_CLUSTER) that causes "Cluster is running incompatible
+# operation" (HTTP 400) if delete runs immediately.
+wait_for_gke_operations() {
+    local ACTIVE_OPS attempt
+    echo "Waiting for in-progress GKE operations on ${CLUSTER_NAME} to finish..."
+    for attempt in $(seq 1 80); do
+        if ! ACTIVE_OPS=$(gcloud container operations list \
+            --project="${PROJECT_ID}" \
+            --location="${CLUSTER_REGION}" \
+            --filter="status!=DONE AND targetLink~\"/clusters/${CLUSTER_NAME}(/|$)\"" \
+            --format="value(name)"); then
+            echo "  Warning: failed to list GKE operations (attempt ${attempt}/80), retrying in 15s..." >&2
+            sleep 15
+            continue
+        fi
+        if [[ -z "${ACTIVE_OPS}" ]]; then
+            echo "No active GKE operations on ${CLUSTER_NAME}."
+            return 0
+        fi
+        echo "  Active operation(s): ${ACTIVE_OPS//$'\n'/, } (attempt ${attempt}/80), waiting 15s..."
+        sleep 15
+    done
+    echo "  Warning: timed out waiting for GKE operations on ${CLUSTER_NAME} to finish." >&2
+    return 1
+}
 
 echo "=============================================================================="
 echo "STARTING COMPLETE CLEANUP OF LLAMA 4 / B200 INFRASTRUCTURE"
@@ -74,15 +102,41 @@ echo "--------------------------------------------------------"
 
 if gcloud container node-pools describe "$NODE_POOL_NAME" --cluster "$CLUSTER_NAME" --region "$CLUSTER_REGION" --project "$PROJECT_ID" >/dev/null 2>&1; then
     echo "Deleting node pool '${NODE_POOL_NAME}' (releasing B200 GPUs)..."
+    NODE_POOL_DELETED=false
+    for delete_attempt in $(seq 1 5); do
+        wait_for_gke_operations || true
+        DELETE_OUTPUT=""
+        if DELETE_OUTPUT=$({
 # [START hypercomputer_gpu_infer_llama4scout_a4_delete_node_pool]
-    gcloud container node-pools delete "${NODE_POOL_NAME}" \
-        --cluster="${CLUSTER_NAME}" \
-        --region="${CLUSTER_REGION}" \
-        --project="${PROJECT_ID}" \
-        --quiet
+            gcloud container node-pools delete "${NODE_POOL_NAME}" \
+                --cluster="${CLUSTER_NAME}" \
+                --region="${CLUSTER_REGION}" \
+                --project="${PROJECT_ID}" \
+                --quiet
 # [END hypercomputer_gpu_infer_llama4scout_a4_delete_node_pool]
+        } 2>&1); then
+            [[ -n "${DELETE_OUTPUT}" ]] && echo "${DELETE_OUTPUT}"
+            NODE_POOL_DELETED=true
+            break
+        fi
+        echo "${DELETE_OUTPUT}" >&2
+        if [[ "${DELETE_OUTPUT}" == *"NOT_FOUND"* ]] || [[ "${DELETE_OUTPUT}" == *"Not found"* ]]; then
+            echo "Node pool '${NODE_POOL_NAME}' already deleted or not found."
+            NODE_POOL_DELETED=true
+            break
+        fi
+        echo "  Failed to delete node pool '${NODE_POOL_NAME}' (attempt ${delete_attempt}/5)." >&2
+        if [[ "${delete_attempt}" -lt 5 ]]; then
+            echo "  Retrying in 30s..." >&2
+            sleep 30
+        fi
+    done
 
-    echo "✓ Node pool deleted."
+    if [[ "${NODE_POOL_DELETED}" == "true" ]]; then
+        echo "✓ Node pool deleted."
+    else
+        echo "Warning: failed to delete node pool '${NODE_POOL_NAME}' after 5 attempts; proceeding to cluster deletion." >&2
+    fi
 else
     echo "✓ Node pool '${NODE_POOL_NAME}' does not exist."
 fi
@@ -93,14 +147,41 @@ echo "--------------------------------------------------------"
 
 if gcloud container clusters describe "$CLUSTER_NAME" --region "$CLUSTER_REGION" --project "$PROJECT_ID" >/dev/null 2>&1; then
     echo "Deleting GKE Cluster '${CLUSTER_NAME}'..."
+    CLUSTER_DELETED=false
+    for delete_attempt in $(seq 1 5); do
+        wait_for_gke_operations || true
+        DELETE_OUTPUT=""
+        if DELETE_OUTPUT=$({
 # [START hypercomputer_gpu_infer_llama4scout_a4_delete_gke_cluster]
-    gcloud container clusters delete "${CLUSTER_NAME}" \
-        --region="${CLUSTER_REGION}" \
-        --project="${PROJECT_ID}" \
-        --quiet
+            gcloud container clusters delete "${CLUSTER_NAME}" \
+                --region="${CLUSTER_REGION}" \
+                --project="${PROJECT_ID}" \
+                --quiet
 # [END hypercomputer_gpu_infer_llama4scout_a4_delete_gke_cluster]
+        } 2>&1); then
+            [[ -n "${DELETE_OUTPUT}" ]] && echo "${DELETE_OUTPUT}"
+            CLUSTER_DELETED=true
+            break
+        fi
+        echo "${DELETE_OUTPUT}" >&2
+        if [[ "${DELETE_OUTPUT}" == *"NOT_FOUND"* ]] || [[ "${DELETE_OUTPUT}" == *"Not found"* ]]; then
+            echo "Cluster '${CLUSTER_NAME}' already deleted or not found."
+            CLUSTER_DELETED=true
+            break
+        fi
+        echo "  Failed to delete cluster '${CLUSTER_NAME}' (attempt ${delete_attempt}/5)." >&2
+        if [[ "${delete_attempt}" -lt 5 ]]; then
+            echo "  Retrying in 30s..." >&2
+            sleep 30
+        fi
+    done
 
-    echo "✓ Cluster deleted."
+    if [[ "${CLUSTER_DELETED}" == "true" ]]; then
+        echo "✓ Cluster deleted."
+    else
+        echo "ERROR: failed to delete cluster '${CLUSTER_NAME}' after 5 attempts." >&2
+        CLEANUP_RC=1
+    fi
 else
     echo "✓ Cluster '${CLUSTER_NAME}' does not exist."
 fi
@@ -143,6 +224,13 @@ BUILD_DIR="${SCRIPT_DIR}/build_b200"
 if [[ -d "$BUILD_DIR" ]]; then
     rm -rf "$BUILD_DIR"
     echo "✓ Deleted local build directory: ${BUILD_DIR}"
+fi
+
+if [[ "${CLEANUP_RC}" -ne 0 ]]; then
+    echo "==============================================================================" >&2
+    echo "CLEANUP FAILED! One or more critical resources could not be deleted." >&2
+    echo "==============================================================================" >&2
+    exit "${CLEANUP_RC}"
 fi
 
 echo "=============================================================================="
