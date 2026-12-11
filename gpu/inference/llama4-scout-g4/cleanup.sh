@@ -21,13 +21,11 @@ RELEASE_NAME="${USER}-serving-llama-4-g4"
 REPO_NAME=$(basename "${ARTIFACT_REGISTRY}")
 CLEANUP_RC=0
 
-# GKE may still be running an operation (e.g. CREATE_NODE_POOL after a client
-# timeout or RESIZE_CLUSTER) that causes "Cluster is running incompatible
-# operation" (HTTP 400) if delete runs immediately.
+# Wait for active GKE ops to avoid HTTP 400 ("incompatible operation") on delete.
 wait_for_gke_operations() {
     local ACTIVE_OPS attempt
     echo "Waiting for in-progress GKE operations on ${CLUSTER_NAME} to finish..."
-    for attempt in $(seq 1 80); do
+    for ((attempt=1; attempt<=80; attempt++)); do
         if ! ACTIVE_OPS=$(gcloud container operations list \
             --project="${PROJECT_ID}" \
             --location="${CLUSTER_REGION}" \

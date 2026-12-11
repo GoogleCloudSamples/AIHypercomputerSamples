@@ -72,11 +72,7 @@ else
     set -e
 
     if [[ "${NODEPOOL_CREATE_RC}" -ne 0 ]]; then
-        # gcloud container node-pools create defaults to a 30-minute client polling
-        # timeout, while GKE may keep retrying CREATE_NODE_POOL for ~35 minutes before
-        # finalizing with GCE_STOCKOUT. Wait for an in-flight operation to finish and
-        # emit its describe output to stderr so callers see the underlying GKE error
-        # and cleanup does not race with a still-running operation.
+        # Wait for CREATE_NODE_POOL if gcloud hits its 30m client timeout and surface the GKE error.
         OPERATION_ID=$(gcloud container operations list \
             --location="${CLUSTER_REGION}" \
             --project="${PROJECT_ID}" \
