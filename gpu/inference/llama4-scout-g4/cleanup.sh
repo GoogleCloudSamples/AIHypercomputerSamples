@@ -103,7 +103,7 @@ echo "--------------------------------------------------------"
 if gcloud container node-pools describe "${NODE_POOL_NAME}" --cluster "${CLUSTER_NAME}" --region "${CLUSTER_REGION}" --project "${PROJECT_ID}" >/dev/null 2>&1; then
     echo "Deleting node pool '${NODE_POOL_NAME}' (releasing RTX Pro 6000 GPUs)..."
     NODE_POOL_DELETED=false
-    for delete_attempt in $(seq 1 5); do
+    for ((delete_attempt=1; delete_attempt<=5; delete_attempt++)); do
         wait_for_gke_operations || true
         DELETE_OUTPUT=""
         if DELETE_OUTPUT=$({
