@@ -17,11 +17,18 @@
 set -euo pipefail
 
 echo "[$(date)] ========== Creating VPC network for the gVNIC interface... =========="
-# [START hypercomputer_gpu_tune_gemma3_27b_nemo_rl_gvnic_vpc]
-gcloud compute networks create ${NETWORK} --subnet-mode=auto
+if gcloud compute networks describe ${NETWORK} &>/dev/null; then
+    echo "Network ${NETWORK} already exists. Skipping creation."
+else
+    gcloud compute networks create ${NETWORK} --subnet-mode=auto
+fi
 
-gcloud compute networks create ${GVNIC_NETWORK_PREFIX}-net \
-    --subnet-mode=custom
+if gcloud compute networks describe ${GVNIC_NETWORK_PREFIX}-net &>/dev/null; then
+    echo "Network ${GVNIC_NETWORK_PREFIX}-net already exists. Skipping creation."
+else
+    gcloud compute networks create ${GVNIC_NETWORK_PREFIX}-net \
+        --subnet-mode=custom
+fi
 
 gcloud compute networks subnets create ${GVNIC_NETWORK_PREFIX}-sub \
     --network=${GVNIC_NETWORK_PREFIX}-net \
@@ -33,13 +40,15 @@ gcloud compute firewall-rules create ${GVNIC_NETWORK_PREFIX}-internal \
     --action=ALLOW \
     --rules=tcp:0-65535,udp:0-65535,icmp \
     --source-ranges=192.168.0.0/16
-# [END hypercomputer_gpu_tune_gemma3_27b_nemo_rl_gvnic_vpc]
 
 echo "[$(date)] ========== Creating VPC network and subnets for RDMA... =========="
-# [START hypercomputer_gpu_tune_gemma3_27b_nemo_rl_rdma_vpc]
-gcloud compute networks create ${RDMA_NETWORK_PREFIX}-net \
-    --network-profile=${NODE_ZONE}-vpc-roce \
-    --subnet-mode=custom
+if gcloud compute networks describe ${RDMA_NETWORK_PREFIX}-net &>/dev/null; then
+    echo "Network ${RDMA_NETWORK_PREFIX}-net already exists. Skipping creation."
+else
+    gcloud compute networks create ${RDMA_NETWORK_PREFIX}-net \
+        --network-profile=${NODE_ZONE}-vpc-roce \
+        --subnet-mode=custom
+fi
 
 for N in $(seq 0 7); do
   gcloud compute networks subnets create ${RDMA_NETWORK_PREFIX}-sub-$N \
@@ -48,4 +57,3 @@ for N in $(seq 0 7); do
     --range=192.168.$((N+1)).0/24 &
 done
 wait
-# [END hypercomputer_gpu_tune_gemma3_27b_nemo_rl_rdma_vpc]
