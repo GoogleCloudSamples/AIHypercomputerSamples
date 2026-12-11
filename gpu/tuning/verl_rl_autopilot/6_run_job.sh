@@ -18,6 +18,7 @@ set -euo pipefail
 
 # [START hypercomputer_gpu_train_ray_verl_auto_create_env]
 if [ ! -d "env" ]; then
+  echo "Creating local virtual environment for Ray client..."
   python3 -m venv env
 else
   echo "Found virtual environment env, not recreating"
@@ -25,7 +26,7 @@ fi
 
 source env/bin/activate
 pip3 install --upgrade pip
-pip3 install ray[default]
+pip3 install "ray[default]==2.47.0"
 # [END hypercomputer_gpu_train_ray_verl_auto_create_env]  
 
 # 1. Modify runtime-env.yaml based on GPU type if needed
