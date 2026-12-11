@@ -91,7 +91,7 @@ else
             MAX_ATTEMPTS=$(( (NODEPOOL_WAIT_TIMEOUT_SEC + POLL_INTERVAL_SEC - 1) / POLL_INTERVAL_SEC ))
             OP_STATUS="RUNNING"
             echo "Node pool creation operation ${OPERATION_ID} is still running; waiting up to ${NODEPOOL_WAIT_TIMEOUT_SEC}s for completion..."
-            for attempt in $(seq 1 "${MAX_ATTEMPTS}"); do
+            for ((attempt=1; attempt<=MAX_ATTEMPTS; attempt++)); do
                 if ! OP_STATUS=$(gcloud container operations describe "${OPERATION_ID}" \
                     --location="${CLUSTER_REGION}" \
                     --project="${PROJECT_ID}" \
