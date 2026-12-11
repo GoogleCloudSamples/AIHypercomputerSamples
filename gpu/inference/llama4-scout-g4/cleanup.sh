@@ -27,7 +27,7 @@ CLEANUP_RC=0
 wait_for_gke_operations() {
     local ACTIVE_OPS attempt
     echo "Waiting for in-progress GKE operations on ${CLUSTER_NAME} to finish..."
-    for attempt in $(seq 1 80); do
+    for ((attempt=1; attempt<=80; attempt++)); do
         if ! ACTIVE_OPS=$(gcloud container operations list \
             --project="${PROJECT_ID}" \
             --location="${CLUSTER_REGION}" \
