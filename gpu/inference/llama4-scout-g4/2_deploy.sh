@@ -80,7 +80,7 @@ else
         OPERATION_ID=$(gcloud container operations list \
             --location="${CLUSTER_REGION}" \
             --project="${PROJECT_ID}" \
-            --filter="operationType=CREATE_NODE_POOL AND status!=DONE AND targetLink~\"/clusters/${CLUSTER_NAME}/nodePools/${NODE_POOL_NAME}$\"" \
+            --filter="operationType=CREATE_NODE_POOL AND status!=DONE AND targetLink~\"/clusters/${CLUSTER_NAME}/nodePools/${NODE_POOL_NAME}\$\"" \
             --sort-by="~startTime" \
             --limit=1 \
             --format="value(name)" 2>/dev/null || true)
