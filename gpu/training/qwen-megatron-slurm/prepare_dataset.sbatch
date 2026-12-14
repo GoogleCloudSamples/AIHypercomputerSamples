@@ -146,7 +146,7 @@ PYEOF
   '
 echo "=== Dataset file striping on Managed Lustre (lfs getstripe) ==="
 DATASET_BIN="${WORK_DIR}/dataset/c4_qwen3_text_document.bin"
-EXPECTED_OSTS="$(lfs df "${HOME}" | grep -c '\[OST:')"
+EXPECTED_OSTS="$(lfs df "${HOME}" | { grep -c '\[OST:' || [[ $? -eq 1 ]]; })"
 ACTUAL_STRIPES="$(lfs getstripe -c "${DATASET_BIN}" | tr -d '[:space:]')"
 echo "${DATASET_BIN}: stripe_count=${ACTUAL_STRIPES} (expected ${EXPECTED_OSTS} OSTs) stripe_size=$(lfs getstripe -S "${DATASET_BIN}") size=$(du -h "${DATASET_BIN}" | cut -f1)"
 if [[ "${EXPECTED_OSTS}" -le 0 || "${ACTUAL_STRIPES}" != "${EXPECTED_OSTS}" ]]; then

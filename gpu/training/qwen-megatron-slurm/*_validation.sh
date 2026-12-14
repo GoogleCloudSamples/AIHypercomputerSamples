@@ -43,7 +43,7 @@ for f in \
   fi
 done
 DATASET_BIN="${WORK_DIR}/dataset/c4_qwen3_text_document.bin"
-EXPECTED_OSTS="$(lfs df "${HOME}" | grep -c "\[OST:")"
+EXPECTED_OSTS="$(lfs df "${HOME}" | { grep -c "\[OST:" || [[ $? -eq 1 ]]; })"
 ACTUAL_STRIPES="$(lfs getstripe -c "${DATASET_BIN}" | tr -d "[:space:]")"
 if [[ "${EXPECTED_OSTS}" -le 0 || "${ACTUAL_STRIPES}" != "${EXPECTED_OSTS}" ]]; then
   echo "Validation failed: ${DATASET_BIN} stripe_count=${ACTUAL_STRIPES}, expected ${EXPECTED_OSTS}." >&2
