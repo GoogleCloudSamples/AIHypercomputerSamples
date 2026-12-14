@@ -28,20 +28,20 @@ export REPO_ROOT="${LLM_D_DIR}/llm-d"
 source "${REPO_ROOT}/guides/env.sh"
 
 echo "[$(date)] ==================== Creating namespace ${NAMESPACE} and Hugging Face secret... ===================="
-# [START hypercomputer_tpu_infer_gemma4_26b_llm_d_secret_create]
+# [START hypercomputer_tpu_infer_qwen3_coder_30b_llm_d_secret_create]
 kubectl create namespace "${NAMESPACE}" --dry-run=client -o yaml | kubectl apply -f -
 
 kubectl create secret generic "${RUN_NAME}-hf-secret" \
   --namespace "${NAMESPACE}" \
   --from-literal="hf_api_token=${HF_TOKEN}" \
   --dry-run=client -o yaml | kubectl apply -f -
-# [END hypercomputer_tpu_infer_gemma4_26b_llm_d_secret_create]
+# [END hypercomputer_tpu_infer_qwen3_coder_30b_llm_d_secret_create]
 
 echo "[$(date)] ==================== Installing the llm-d router (${RUN_NAME})... ===================="
 if helm status "${RUN_NAME}" -n "${NAMESPACE}" >/dev/null 2>&1; then
   echo "Helm release ${RUN_NAME} already exists in namespace ${NAMESPACE}."
 else
-  # [START hypercomputer_tpu_infer_gemma4_26b_llm_d_router_install]
+  # [START hypercomputer_tpu_infer_qwen3_coder_30b_llm_d_router_install]
   helm install "${RUN_NAME}" "${ROUTER_STANDALONE_CHART}" \
     -n "${NAMESPACE}" \
     --version "${ROUTER_CHART_VERSION}" \
@@ -49,7 +49,7 @@ else
     -f router-values.yaml \
     --set router.modelServers.matchLabels.run="${RUN_NAME}" \
     --wait
-  # [END hypercomputer_tpu_infer_gemma4_26b_llm_d_router_install]
+  # [END hypercomputer_tpu_infer_qwen3_coder_30b_llm_d_router_install]
 fi
 
 echo "Verifying the llm-d router..."
@@ -59,9 +59,9 @@ if ! kubectl wait --for=condition=Ready --timeout=300s pod \
   kubectl describe pod -l llm-d-router-standalone="${RUN_NAME}-epp" -n "${NAMESPACE}" >&2 || true
   exit 1
 fi
-# [START hypercomputer_tpu_infer_gemma4_26b_llm_d_router_verify]
+# [START hypercomputer_tpu_infer_qwen3_coder_30b_llm_d_router_verify]
 kubectl get pods -n "${NAMESPACE}" -l llm-d-router-standalone="${RUN_NAME}-epp"
 kubectl get svc "${RUN_NAME}-epp" -n "${NAMESPACE}"
-# [END hypercomputer_tpu_infer_gemma4_26b_llm_d_router_verify]
+# [END hypercomputer_tpu_infer_qwen3_coder_30b_llm_d_router_verify]
 
 echo "[$(date)] ==================== llm-d router is Ready ===================="

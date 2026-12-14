@@ -24,12 +24,12 @@ fi
 
 echo "[$(date)] ==================== Creating GKE Standard cluster ${CLUSTER_NAME}... ===================="
 if ! gcloud container clusters describe "${CLUSTER_NAME}" --location="${REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
-  # [START hypercomputer_tpu_infer_gemma4_26b_llm_d_cluster_create]
+  # [START hypercomputer_tpu_infer_qwen3_coder_30b_llm_d_cluster_create]
   gcloud container clusters create "${CLUSTER_NAME}" \
     --project="${PROJECT_ID}" \
     --location="${REGION}" \
     --machine-type=e2-standard-4
-  # [END hypercomputer_tpu_infer_gemma4_26b_llm_d_cluster_create]
+  # [END hypercomputer_tpu_infer_qwen3_coder_30b_llm_d_cluster_create]
 else
   echo "Cluster ${CLUSTER_NAME} already exists."
 fi
@@ -47,7 +47,7 @@ else
 fi
 
 echo "[$(date)] ==================== Creating two TPU v6e 2x4 node pools (Reservation: ${RESERVATION_NAME})... ===================="
-# [START hypercomputer_tpu_infer_gemma4_26b_llm_d_nodepool_create]
+# [START hypercomputer_tpu_infer_qwen3_coder_30b_llm_d_nodepool_create]
 for i in 0 1; do
   if ! gcloud container node-pools describe "np-${i}" --cluster="${CLUSTER_NAME}" --location="${REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
     gcloud container node-pools create "np-${i}" \
@@ -62,21 +62,21 @@ for i in 0 1; do
       --reservation="${RESERVATION_NAME}"
   fi
 done
-# [END hypercomputer_tpu_infer_gemma4_26b_llm_d_nodepool_create]
+# [END hypercomputer_tpu_infer_qwen3_coder_30b_llm_d_nodepool_create]
 
 echo "[$(date)] ==================== Getting cluster credentials... ===================="
-# [START hypercomputer_tpu_infer_gemma4_26b_llm_d_cluster_get_creds]
+# [START hypercomputer_tpu_infer_qwen3_coder_30b_llm_d_cluster_get_creds]
 gcloud container clusters get-credentials "${CLUSTER_NAME}" \
   --location="${REGION}" \
   --project="${PROJECT_ID}"
-# [END hypercomputer_tpu_infer_gemma4_26b_llm_d_cluster_get_creds]
+# [END hypercomputer_tpu_infer_qwen3_coder_30b_llm_d_cluster_get_creds]
 
 echo "[$(date)] ==================== Installing LeaderWorkerSet... ===================="
-# [START hypercomputer_tpu_infer_gemma4_26b_llm_d_lws_install]
+# [START hypercomputer_tpu_infer_qwen3_coder_30b_llm_d_lws_install]
 kubectl apply --server-side -f \
   https://github.com/kubernetes-sigs/lws/releases/download/v0.8.0/manifests.yaml
 kubectl wait --for=condition=Available deployment/lws-controller-manager -n lws-system --timeout=120s
-# [END hypercomputer_tpu_infer_gemma4_26b_llm_d_lws_install]
+# [END hypercomputer_tpu_infer_qwen3_coder_30b_llm_d_lws_install]
 
 # Wait for Konnectivity and async webhook CA bundles to avoid connection-refused or x509 errors when applying LWS resources
 echo "Waiting for Konnectivity agent and LWS webhooks to be ready..."
