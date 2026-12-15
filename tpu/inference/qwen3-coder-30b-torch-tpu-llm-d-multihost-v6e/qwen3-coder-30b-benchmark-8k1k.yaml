@@ -12,7 +12,7 @@
 #  See the License for the specific language governing permissions and
 #  limitations under the License.
 
-# [START hypercomputer_tpu_infer_gemma4_26b_llm_d_benchmark_yaml]
+# [START hypercomputer_tpu_infer_qwen3_coder_30b_llm_d_benchmark_yaml]
 apiVersion: batch/v1
 kind: Job
 metadata:
@@ -38,7 +38,7 @@ spec:
             - |
               set -euo pipefail
               ROUTER_URL="http://${RUN_NAME}-epp:8000"
-              echo "Waiting for llm-d router + Gemma 4 replicas at ${ROUTER_URL}/v1/models ..."
+              echo "Waiting for llm-d router + ${MODEL} replicas at ${ROUTER_URL}/v1/models ..."
               until curl -sf "${ROUTER_URL}/v1/models" | grep -q "${MODEL}"; do
                 sleep 15
               done
@@ -54,6 +54,7 @@ spec:
                 --random-input-len 8192 \
                 --random-output-len 1024 \
                 --ignore-eos \
+                --temperature 0 \
                 --max-concurrency 64 \
                 --num-prompts 512 \
                 --percentile-metrics ttft,tpot,itl,e2el
@@ -69,4 +70,4 @@ spec:
               value: "cpu"
             - name: TORCH_DEVICE_BACKEND_AUTOLOAD
               value: "0"
-# [END hypercomputer_tpu_infer_gemma4_26b_llm_d_benchmark_yaml]
+# [END hypercomputer_tpu_infer_qwen3_coder_30b_llm_d_benchmark_yaml]

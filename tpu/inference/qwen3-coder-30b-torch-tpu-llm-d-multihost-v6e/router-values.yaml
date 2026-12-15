@@ -12,7 +12,7 @@
 #  See the License for the specific language governing permissions and
 #  limitations under the License.
 
-# [START hypercomputer_tpu_infer_gemma4_26b_llm_d_router_values_yaml]
+# [START hypercomputer_tpu_infer_qwen3_coder_30b_llm_d_router_values_yaml]
 router:
   # Keep everything namespace-scoped (no InferencePool CRDs or ClusterRoles required)
   inferencePool:
@@ -36,7 +36,7 @@ router:
       port: 8000
       protocol: TCP
       targetPort: 8081
-  # Endpoint Picker configurations
+  # Endpoint Picker configurations (1P1D / xPyD)
   epp:
     resources:
       requests:
@@ -44,31 +44,36 @@ router:
         memory: 2Gi
       limits:
         memory: 8Gi
-    pluginsConfigFile: "gemma4-plugins.yaml"
+    pluginsConfigFile: "qwen3-30b-pd-plugins.yaml"
     pluginsCustomConfig:
-      gemma4-plugins.yaml: |
+      qwen3-30b-pd-plugins.yaml: |
         apiVersion: llm-d.ai/v1
         kind: EndpointPickerConfig
         plugins:
-        - type: approx-prefix-cache-producer
+        - type: always-disagg-pd-decider
+        - type: disagg-profile-handler
           parameters:
-            blockSizeTokens: 256
-            maxPrefixTokensToMatch: 10240
+            deciders:
+              prefill: always-disagg-pd-decider
+        - type: prefill-filter
+        - type: decode-filter
         - type: inflight-load-producer
-        - type: prefix-cache-affinity-filter
-          parameters:
-            peakPrefillThroughput: 31848
         - type: token-load-scorer
+        - type: active-request-scorer
         schedulingProfiles:
-        - name: default
+        - name: prefill
           plugins:
-          - pluginRef: prefix-cache-affinity-filter
+          - pluginRef: prefill-filter
           - pluginRef: token-load-scorer
+        - name: decode
+          plugins:
+          - pluginRef: decode-filter
+          - pluginRef: active-request-scorer
   modelServers:
-    protocol: http
     targetPorts:
       - number: 8000
     matchLabels:
-      # Route only to the Ray Head pods (worker 0) where `vllm serve` listens
+      # Route only to the Ray Head pods (worker 0)
       leaderworkerset.sigs.k8s.io/worker-index: "0"
-# [END hypercomputer_tpu_infer_gemma4_26b_llm_d_router_values_yaml]
+      llm-d.ai/guide: "pd-disaggregation"
+# [END hypercomputer_tpu_infer_qwen3_coder_30b_llm_d_router_values_yaml]

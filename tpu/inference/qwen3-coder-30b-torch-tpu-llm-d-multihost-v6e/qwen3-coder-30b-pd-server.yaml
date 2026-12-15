@@ -1,0 +1,421 @@
+#  Copyright 2026 Google LLC
+#
+#  Licensed under the Apache License, Version 2.0 (the "License");
+#  you may not use this file except in compliance with the License.
+#  You may obtain a copy of the License at
+#
+#      http://www.apache.org/licenses/LICENSE-2.0
+#
+#  Unless required by applicable law or agreed to in writing, software
+#  distributed under the License is distributed on an "AS IS" BASIS,
+#  WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+#  See the License for the specific language governing permissions and
+#  limitations under the License.
+
+# [START hypercomputer_tpu_infer_qwen3_coder_30b_llm_d_server_yaml]
+apiVersion: storage.k8s.io/v1
+kind: StorageClass
+metadata:
+  name: ${RUN_NAME}-hyperdisk-balanced
+  labels:
+    run: ${RUN_NAME}
+provisioner: pd.csi.storage.gke.io
+parameters:
+  type: hyperdisk-balanced
+reclaimPolicy: Delete
+volumeBindingMode: WaitForFirstConsumer
+allowVolumeExpansion: true
+---
+# ==============================================================================
+# PREFILL (1P): TPU v6e 2x4 slice (2 nodes, 8 chips = 256 GiB HBM)
+# Listens directly on :8000 (kv_producer)
+# ==============================================================================
+apiVersion: leaderworkerset.x-k8s.io/v1
+kind: LeaderWorkerSet
+metadata:
+  name: ${RUN_NAME}-prefill
+  labels:
+    run: ${RUN_NAME}
+    llm-d.ai/guide: pd-disaggregation
+    llm-d.ai/role: prefill
+  annotations:
+    leaderworkerset.sigs.k8s.io/exclusive-topology: cloud.google.com/gke-nodepool
+spec:
+  replicas: 1 # Currently 1P, change to x for xPyD
+  leaderWorkerTemplate:
+    size: 2 # 2x4 v6e slice, requires 2 pods for the slice
+    restartPolicy: RecreateGroupOnPodRestart
+    workerTemplate:
+      metadata:
+        labels:
+          run: ${RUN_NAME}
+          llm-d.ai/guide: pd-disaggregation
+          llm-d.ai/role: prefill
+      spec:
+        nodeSelector:
+          cloud.google.com/gke-tpu-accelerator: tpu-v6e-slice
+          cloud.google.com/gke-tpu-topology: 2x4
+        tolerations:
+          - key: "google.com/tpu"
+            operator: "Exists"
+            effect: "NoSchedule"
+          - key: "cloud.google.com/gke-spot"
+            operator: "Equal"
+            value: "true"
+            effect: "NoSchedule"
+        containers:
+          - name: vllm-torchtpu
+            image: ${VLLM_IMAGE}
+            securityContext:
+              privileged: true
+            command: ["/bin/bash", "-c"]
+            args:
+              - |
+                set -euo pipefail
+                export TPU_NODE_ID="${LWS_WORKER_INDEX}"
+                export TPU_WORKER_ID="${LWS_WORKER_INDEX}"
+                mkdir -p /data/tmp /data/vllm_cache /data/hf_cache
+                export TMPDIR=/data/tmp
+                unset TPU_VISIBLE_CHIPS
+                MODEL_DIR="/data/models/${MODEL}"
+                echo "=== [prefill worker ${LWS_WORKER_INDEX}] Downloading ${MODEL} to ${MODEL_DIR} ==="
+                until hf download "${MODEL}" --local-dir "${MODEL_DIR}"; do
+                  echo "Download failed; retrying in 30s..."
+                  sleep 30
+                done
+                if [ "${LWS_WORKER_INDEX}" = "0" ]; then
+                  echo "=== [prefill leader] Starting Ray head on ${HOSTNAME} (${VLLM_HOST_IP}) ==="
+                  ray start --head --port=6379 --node-ip-address="${VLLM_HOST_IP}"
+                  echo "Waiting for all 8 TPU v6e chips in the 2x4 slice to join Ray..."
+                  until ray status 2>/dev/null | grep -E -q "/8(\.0)? TPU"; do
+                    sleep 5
+                  done
+                  ray status
+                  export RAY_ADDRESS="127.0.0.1:6379"
+                  exec vllm serve "${MODEL_DIR}" \
+                    --served-model-name="${MODEL}" \
+                    --host=0.0.0.0 \
+                    --port=8000 \
+                    --tensor-parallel-size=8 \
+                    --distributed-executor-backend=ray \
+                    --quantization=fp8 \
+                    --kv-cache-dtype=fp8 \
+                    --gpu-memory-utilization=0.90 \
+                    --block-size=256 \
+                    --max-model-len=10240 \
+                    --max-num-seqs=64 \
+                    --max-num-batched-tokens=8192 \
+                    --no-enable-prefix-caching \
+                    --no-async-scheduling \
+                    --attention-backend=CUSTOM \
+                    --disable-access-log-for-endpoints=/health,/metrics,/v1/models \
+                    --kv-transfer-config='{"kv_connector":"TPURaidenConnector","kv_connector_module_path":"vllm_torchtpu.distributed.kv_transfer.tpu_connector","kv_role":"kv_producer","kv_port":14579}'
+                else
+                  echo "=== [prefill worker ${LWS_WORKER_INDEX}] Waiting for Ray head at ${LWS_LEADER_ADDRESS}:6379 ==="
+                  until (echo > "/dev/tcp/${LWS_LEADER_ADDRESS}/6379") 2>/dev/null; do
+                    sleep 5
+                  done
+                  exec ray start --block --address="${LWS_LEADER_ADDRESS}:6379" --node-ip-address="${VLLM_HOST_IP}"
+                fi
+            env:
+              - name: HF_TOKEN
+                valueFrom:
+                  secretKeyRef:
+                    name: ${RUN_NAME}-hf-secret
+                    key: hf_api_token
+              - name: VLLM_HOST_IP
+                valueFrom:
+                  fieldRef:
+                    fieldPath: status.podIP
+              - name: TPU_MULTIHOST_BACKEND
+                value: "ray"
+              - name: RAY_EXPERIMENTAL_NOSET_TPU_VISIBLE_CHIPS
+                value: "1"
+              - name: VLLM_PLUGINS
+                value: "torchtpu"
+              - name: TPU_EVICT_WEIGHTS_PAGE_CACHE
+                value: "1"
+              # Keep-alive must exceed routing-proxy's 90s idle timeout to prevent TCP RSTs
+              - name: VLLM_HTTP_TIMEOUT_KEEP_ALIVE
+                value: "120"
+              - name: TPU_KV_TRANSFER_PORT
+                value: "9100"
+              - name: TPU_SIDE_CHANNEL_PORT
+                value: "9600"
+              - name: TPU_KV_SHM_POOL_GB
+                value: "8"
+              - name: TPU_P2P_WAIT_PULL_TIMEOUT
+                value: "600"
+              - name: VLLM_ENGINE_READY_TIMEOUT_S
+                value: "6000"
+              - name: HF_HOME
+                value: "/data/hf_cache"
+              - name: VLLM_CACHE_ROOT
+                value: "/data/vllm_cache"
+              # Prevents batched-RPA schedule tensors prefetching into alt-memory on Qwen3-Coder-30B-FP8
+              - name: LIBTPU_INIT_ARGS
+                value: "--xla_tpu_alternate_memory_benefit_scaling_factor_for_large_buffers=0"
+            ports:
+              - name: http
+                containerPort: 8000
+              - name: ray-gcs
+                containerPort: 6379
+              - name: kv-transfer
+                containerPort: 9100
+              - name: kv-side-channel
+                containerPort: 9600
+              - name: kv-rendezvous
+                containerPort: 14579
+            resources:
+              requests:
+                google.com/tpu: "4"
+              limits:
+                google.com/tpu: "4"
+            readinessProbe:
+              exec:
+                command:
+                  - /bin/bash
+                  - -c
+                  - 'if [ "${LWS_WORKER_INDEX}" = "0" ]; then curl -sf http://127.0.0.1:8000/v1/models >/dev/null; fi'
+              initialDelaySeconds: 20
+              periodSeconds: 10
+              timeoutSeconds: 5
+            volumeMounts:
+              - name: model-cache
+                mountPath: /data
+              - name: dshm
+                mountPath: /dev/shm
+        volumes:
+          - name: dshm
+            emptyDir:
+              medium: Memory
+              sizeLimit: 32Gi
+          - name: model-cache
+            ephemeral:
+              volumeClaimTemplate:
+                metadata:
+                  labels:
+                    run: ${RUN_NAME}
+                spec:
+                  accessModes: ["ReadWriteOnce"]
+                  storageClassName: ${RUN_NAME}-hyperdisk-balanced
+                  resources:
+                    requests:
+                      storage: 150Gi
+---
+# ==============================================================================
+# DECODE (1D): TPU v6e 2x4 slice (2 nodes, 8 chips = 256 GiB HBM)
+# Leader runs routing-proxy sidecar on :8000 -> vLLM on :8200 (kv_consumer)
+# Worker omits the sidecar and only joins the Ray cluster
+# ==============================================================================
+apiVersion: leaderworkerset.x-k8s.io/v1
+kind: LeaderWorkerSet
+metadata:
+  name: ${RUN_NAME}-decode
+  labels:
+    run: ${RUN_NAME}
+    llm-d.ai/guide: pd-disaggregation
+    llm-d.ai/role: decode
+  annotations:
+    leaderworkerset.sigs.k8s.io/exclusive-topology: cloud.google.com/gke-nodepool
+spec:
+  replicas: 1 # Currently 1D, change to y for xPyD
+  leaderWorkerTemplate:
+    size: 2 # 2x4 v6e slice, requires 2 pods for the slice
+    restartPolicy: RecreateGroupOnPodRestart
+    leaderTemplate:
+      metadata:
+        labels:
+          run: ${RUN_NAME}
+          llm-d.ai/guide: pd-disaggregation
+          llm-d.ai/role: decode
+      spec:
+        nodeSelector:
+          cloud.google.com/gke-tpu-accelerator: tpu-v6e-slice
+          cloud.google.com/gke-tpu-topology: 2x4
+        tolerations:
+          - key: "google.com/tpu"
+            operator: "Exists"
+            effect: "NoSchedule"
+          - key: "cloud.google.com/gke-spot"
+            operator: "Equal"
+            value: "true"
+            effect: "NoSchedule"
+        initContainers:
+          - name: routing-proxy
+            image: ${SIDECAR_IMAGE}
+            restartPolicy: Always
+            args:
+              - "--port=8000"
+              - "--model-server-port=8200"
+              - "--kv-connector=nixlv2"
+              - "--secure-serving=false"
+              - "--zap-log-level=1"
+            ports:
+              - name: sidecar
+                containerPort: 8000
+            securityContext:
+              allowPrivilegeEscalation: false
+              runAsNonRoot: true
+            resources:
+              requests:
+                cpu: "1"
+                memory: 1Gi
+        containers: &decode-containers
+          - name: vllm-torchtpu
+            image: ${VLLM_IMAGE}
+            securityContext:
+              privileged: true
+            command: ["/bin/bash", "-c"]
+            args:
+              - |
+                set -euo pipefail
+                export TPU_NODE_ID="${LWS_WORKER_INDEX}"
+                export TPU_WORKER_ID="${LWS_WORKER_INDEX}"
+                mkdir -p /data/tmp /data/vllm_cache /data/hf_cache
+                export TMPDIR=/data/tmp
+                unset TPU_VISIBLE_CHIPS
+                MODEL_DIR="/data/models/${MODEL}"
+                echo "=== [decode worker ${LWS_WORKER_INDEX}] Downloading ${MODEL} to ${MODEL_DIR} ==="
+                until hf download "${MODEL}" --local-dir "${MODEL_DIR}"; do
+                  echo "Download failed; retrying in 30s..."
+                  sleep 30
+                done
+                if [ "${LWS_WORKER_INDEX}" = "0" ]; then
+                  echo "=== [decode leader] Starting Ray head on ${HOSTNAME} (${VLLM_HOST_IP}) ==="
+                  ray start --head --port=6379 --node-ip-address="${VLLM_HOST_IP}"
+                  echo "Waiting for all 8 TPU v6e chips in the 2x4 slice to join Ray..."
+                  until ray status 2>/dev/null | grep -E -q "/8(\.0)? TPU"; do
+                    sleep 5
+                  done
+                  ray status
+                  export RAY_ADDRESS="127.0.0.1:6379"
+                  exec vllm serve "${MODEL_DIR}" \
+                    --served-model-name="${MODEL}" \
+                    --host=0.0.0.0 \
+                    --port=8200 \
+                    --tensor-parallel-size=8 \
+                    --distributed-executor-backend=ray \
+                    --quantization=fp8 \
+                    --kv-cache-dtype=fp8 \
+                    --gpu-memory-utilization=0.90 \
+                    --block-size=256 \
+                    --max-model-len=10240 \
+                    --max-num-seqs=64 \
+                    --max-num-batched-tokens=8192 \
+                    --no-enable-prefix-caching \
+                    --no-async-scheduling \
+                    --attention-backend=CUSTOM \
+                    --disable-access-log-for-endpoints=/health,/metrics,/v1/models \
+                    --kv-transfer-config='{"kv_connector":"TPURaidenConnector","kv_connector_module_path":"vllm_torchtpu.distributed.kv_transfer.tpu_connector","kv_role":"kv_consumer","kv_port":14579}'
+                else
+                  echo "=== [decode worker ${LWS_WORKER_INDEX}] Waiting for Ray head at ${LWS_LEADER_ADDRESS}:6379 ==="
+                  until (echo > "/dev/tcp/${LWS_LEADER_ADDRESS}/6379") 2>/dev/null; do
+                    sleep 5
+                  done
+                  exec ray start --block --address="${LWS_LEADER_ADDRESS}:6379" --node-ip-address="${VLLM_HOST_IP}"
+                fi
+            env:
+              - name: HF_TOKEN
+                valueFrom:
+                  secretKeyRef:
+                    name: ${RUN_NAME}-hf-secret
+                    key: hf_api_token
+              - name: VLLM_HOST_IP
+                valueFrom:
+                  fieldRef:
+                    fieldPath: status.podIP
+              - name: TPU_MULTIHOST_BACKEND
+                value: "ray"
+              - name: RAY_EXPERIMENTAL_NOSET_TPU_VISIBLE_CHIPS
+                value: "1"
+              - name: VLLM_PLUGINS
+                value: "torchtpu"
+              - name: TPU_EVICT_WEIGHTS_PAGE_CACHE
+                value: "1"
+              - name: VLLM_HTTP_TIMEOUT_KEEP_ALIVE
+                value: "120"
+              - name: TPU_KV_TRANSFER_PORT
+                value: "9200"
+              - name: TPU_SIDE_CHANNEL_PORT
+                value: "9600"
+              - name: TPU_KV_SHM_POOL_GB
+                value: "8"
+              - name: TPU_P2P_WAIT_PULL_TIMEOUT
+                value: "600"
+              - name: VLLM_ENGINE_READY_TIMEOUT_S
+                value: "6000"
+              - name: HF_HOME
+                value: "/data/hf_cache"
+              - name: VLLM_CACHE_ROOT
+                value: "/data/vllm_cache"
+              - name: LIBTPU_INIT_ARGS
+                value: "--xla_tpu_alternate_memory_benefit_scaling_factor_for_large_buffers=0"
+            ports:
+              - name: http
+                containerPort: 8200
+              - name: ray-gcs
+                containerPort: 6379
+              - name: kv-transfer
+                containerPort: 9200
+              - name: kv-side-channel
+                containerPort: 9600
+              - name: kv-rendezvous
+                containerPort: 14579
+            resources:
+              requests:
+                google.com/tpu: "4"
+              limits:
+                google.com/tpu: "4"
+            readinessProbe:
+              exec:
+                command:
+                  - /bin/bash
+                  - -c
+                  - 'if [ "${LWS_WORKER_INDEX}" = "0" ]; then curl -sf http://127.0.0.1:8200/v1/models >/dev/null; fi'
+              initialDelaySeconds: 20
+              periodSeconds: 10
+              timeoutSeconds: 5
+            volumeMounts:
+              - name: model-cache
+                mountPath: /data
+              - name: dshm
+                mountPath: /dev/shm
+        volumes: &decode-volumes
+          - name: dshm
+            emptyDir:
+              medium: Memory
+              sizeLimit: 32Gi
+          - name: model-cache
+            ephemeral:
+              volumeClaimTemplate:
+                metadata:
+                  labels:
+                    run: ${RUN_NAME}
+                spec:
+                  accessModes: ["ReadWriteOnce"]
+                  storageClassName: ${RUN_NAME}-hyperdisk-balanced
+                  resources:
+                    requests:
+                      storage: 150Gi
+    workerTemplate:
+      metadata:
+        labels:
+          run: ${RUN_NAME}
+          llm-d.ai/guide: pd-disaggregation
+          llm-d.ai/role: decode
+      spec:
+        nodeSelector:
+          cloud.google.com/gke-tpu-accelerator: tpu-v6e-slice
+          cloud.google.com/gke-tpu-topology: 2x4
+        tolerations:
+          - key: "google.com/tpu"
+            operator: "Exists"
+            effect: "NoSchedule"
+          - key: "cloud.google.com/gke-spot"
+            operator: "Equal"
+            value: "true"
+            effect: "NoSchedule"
+        containers: *decode-containers
+        volumes: *decode-volumes
+# [END hypercomputer_tpu_infer_qwen3_coder_30b_llm_d_server_yaml]

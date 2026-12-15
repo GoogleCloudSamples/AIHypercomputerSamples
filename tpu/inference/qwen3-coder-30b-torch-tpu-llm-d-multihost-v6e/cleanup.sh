@@ -19,21 +19,21 @@ set -euo pipefail
 echo "[$(date)] ==================== Deleting Kubernetes workloads, secret, and router... ===================="
 if gcloud container clusters get-credentials "${CLUSTER_NAME}" --location="${REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
 
-  # [START hypercomputer_tpu_infer_gemma4_26b_llm_d_deploy_cleanup]
+  # [START hypercomputer_tpu_infer_qwen3_coder_30b_llm_d_deploy_cleanup]
   kubectl delete job "${RUN_NAME}-bench" -n "${NAMESPACE}" --ignore-not-found
-  kubectl delete lws "${RUN_NAME}-server" -n "${NAMESPACE}" --ignore-not-found
+  kubectl delete lws "${RUN_NAME}-prefill" "${RUN_NAME}-decode" -n "${NAMESPACE}" --ignore-not-found
   kubectl wait --for=delete pvc -l run="${RUN_NAME}" -n "${NAMESPACE}" --timeout=120s || true
   kubectl delete sc "${RUN_NAME}-hyperdisk-balanced" --ignore-not-found
   kubectl delete secret "${RUN_NAME}-hf-secret" -n "${NAMESPACE}" --ignore-not-found
   helm uninstall "${RUN_NAME}" -n "${NAMESPACE}" || true
   kubectl delete namespace "${NAMESPACE}" --ignore-not-found
-  # [END hypercomputer_tpu_infer_gemma4_26b_llm_d_deploy_cleanup]
+  # [END hypercomputer_tpu_infer_qwen3_coder_30b_llm_d_deploy_cleanup]
 else
   echo "Cluster ${CLUSTER_NAME} not found; skipping Kubernetes cleanup."
 fi
 
 echo "[$(date)] ==================== Deleting TPU node pools and GKE cluster... ===================="
-# [START hypercomputer_tpu_infer_gemma4_26b_llm_d_cluster_cleanup]
+# [START hypercomputer_tpu_infer_qwen3_coder_30b_llm_d_cluster_cleanup]
 for i in 0 1; do
   gcloud container node-pools delete "np-${i}" \
     --cluster="${CLUSTER_NAME}" \
@@ -68,7 +68,7 @@ gcloud container clusters delete "${CLUSTER_NAME}" \
   --location="${REGION}" \
   --project="${PROJECT_ID}" \
   --quiet || true
-# [END hypercomputer_tpu_infer_gemma4_26b_llm_d_cluster_cleanup]
+# [END hypercomputer_tpu_infer_qwen3_coder_30b_llm_d_cluster_cleanup]
 
 # Retry if the delete hit an operation that started after the wait above
 for attempt in 1 2 3; do

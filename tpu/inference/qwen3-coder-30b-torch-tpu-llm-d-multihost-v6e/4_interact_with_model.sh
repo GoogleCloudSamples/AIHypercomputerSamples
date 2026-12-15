@@ -17,18 +17,18 @@
 set -euo pipefail
 
 echo "[$(date)] ==================== Sending a chat completion request through the llm-d router... ===================="
-# [START hypercomputer_tpu_infer_gemma4_26b_llm_d_interact]
-kubectl exec -n "${NAMESPACE}" "${RUN_NAME}-server-0" -- \
+# [START hypercomputer_tpu_infer_qwen3_coder_30b_llm_d_interact]
+PROMPT="$(printf 'Explain how balanced binary search trees work and compare AVL trees with red-black trees. %.0s' {1..20})Summarize in 3 concise bullet points."
+
+kubectl exec -n "${NAMESPACE}" "${RUN_NAME}-prefill-0" -- \
   curl -sS "http://${RUN_NAME}-epp:8000/v1/chat/completions" \
     -H "Content-Type: application/json" \
-    -d '{
-      "model": "google/gemma-4-26B-A4B-it",
-      "messages": [
-        {"role": "user", "content": "Hello! Tell me a joke."}
-      ],
-      "max_tokens": 128,
-      "temperature": 0.7
-    }' | jq .
-# [END hypercomputer_tpu_infer_gemma4_26b_llm_d_interact]
+    -d "$(jq -n --arg model "${MODEL}" --arg prompt "${PROMPT}" '{
+      model: $model,
+      messages: [{role: "user", content: $prompt}],
+      max_tokens: 128,
+      temperature: 0.7
+    }')" | jq .
+# [END hypercomputer_tpu_infer_qwen3_coder_30b_llm_d_interact]
 
 echo "[$(date)] ==================== Interaction with the model finished. ===================="
