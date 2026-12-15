@@ -31,20 +31,40 @@ gcloud services vpc-peerings connect \
     --network=${NETWORK}
 # [END hypercomputer_gpu_tune_gemma3_27b_nemo_rl_lustre_connect_vpc_peering]
 
+echo "[$(date)] ========== Allowing Lustre traffic from the reserved IP range... =========="
+# Not strictly required, but recommended by the Managed Lustre docs
+# so the server can connect back to client, e.g. on reconnect.
+LUSTRE_CIDR_RANGE=$(gcloud compute addresses describe ${LUSTRE_NAME}-range \
+    --global --format="value[separator=/](address, prefixLength)")
+
+gcloud compute firewall-rules create ${NETWORK}-allow-lustre \
+    --network=${NETWORK} \
+    --direction=INGRESS \
+    --action=ALLOW \
+    --rules=tcp:988,tcp:6988 \
+    --source-ranges=${LUSTRE_CIDR_RANGE}
+
 echo "[$(date)] ========== Checking Managed Lustre quota in ${LUSTRE_ZONE}... =========="
-LUSTRE_CAPACITY_QUOTA=$(gcloud beta quotas info list \
+LUSTRE_CAPACITY_GIB=18000
+if LUSTRE_CAPACITY_QUOTA=$(gcloud beta quotas info list \
     --service=lustre.googleapis.com \
     --project="${PROJECT_ID}" \
     --flatten="dimensionsInfos[]" \
     --filter="quotaId=Capacity AND dimensionsInfos.applicableLocations=${LUSTRE_ZONE}" \
-    --format="value(dimensionsInfos.details.value)")
-
-if [[ "${LUSTRE_CAPACITY_QUOTA:-0}" -lt 18000 ]]; then
-    echo "Error: Insufficient Managed Lustre capacity quota in ${LUSTRE_ZONE} (available quota: ${LUSTRE_CAPACITY_QUOTA:-0} GiB, required: 18000 GiB)." >&2
-    exit 1
+    --format="value(dimensionsInfos.details.value)" < /dev/null); then
+    LUSTRE_CAPACITY_QUOTA="$(echo "${LUSTRE_CAPACITY_QUOTA}" | head -n 1)"
+    if [[ ! "${LUSTRE_CAPACITY_QUOTA}" =~ ^-?[0-9]+$ ]]; then
+        echo "Warning: No Managed Lustre capacity quota reported for ${LUSTRE_ZONE}. Skipping the quota check." >&2
+    # A value of -1 means unlimited.
+    elif [[ "${LUSTRE_CAPACITY_QUOTA}" -ge 0 && "${LUSTRE_CAPACITY_QUOTA}" -lt "${LUSTRE_CAPACITY_GIB}" ]]; then
+        echo "Error: Insufficient Managed Lustre capacity quota in ${LUSTRE_ZONE} (available quota: ${LUSTRE_CAPACITY_QUOTA} GiB, required: ${LUSTRE_CAPACITY_GIB} GiB)." >&2
+        exit 1
+    fi
+else
+    echo "Warning: Could not read Managed Lustre quota for ${LUSTRE_ZONE}. Check whether cloudquotas.googleapis.com is enabled. Skipping the quota check." >&2
 fi
 
-echo "[$(date)] ========== Creating a Managed Lustre instance... =========="
+echo "[$(date)] ========== Creating a Managed Lustre instance in ${LUSTRE_ZONE}... =========="
 # [START hypercomputer_gpu_tune_gemma3_27b_nemo_rl_lustre_create]
 gcloud lustre instances create ${LUSTRE_NAME} \
     --per-unit-storage-throughput=500 \

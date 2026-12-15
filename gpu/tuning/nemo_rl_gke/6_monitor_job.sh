@@ -29,6 +29,7 @@ kubectl exec "${HEAD_POD}" -c ray-head -- bash -c "
     # [END hypercomputer_gpu_tune_gemma3_27b_nemo_rl_tree]
   else
     echo 'Directory /data/nemo_rl_gemma3_27b_3_17/ not found or still being written.'
+    exit 1
   fi
 "
 

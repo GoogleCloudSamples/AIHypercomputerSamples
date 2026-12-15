@@ -9,7 +9,7 @@ This sample provisions a GKE cluster with a Ray cluster on top of it to orchestr
 * `0_env.sh`: Configures starting environment variables, such as the project ID, cluster name, and zone.
 * `1_create_vpc_network.sh`: Creates the custom VPC network and firewall rules for the cluster.
 * `2_create_cluster.sh`: Provisions the GKE cluster with the required machine types and node pools.
-* `3_prepare_storage.sh`: Configures the necessary persistent volumes (for example, Google Cloud Managed Lustre or Cloud Storage FUSE).
+* `3_prepare_storage.sh`: Creates a Google Cloud Managed Lustre instance, the firewall rule for Lustre traffic, and the persistent volume and claim that the Ray cluster uses. Managed Lustre can be in a different zone or region than the GPU nodes (set `LUSTRE_ZONE`), for example when Managed Lustre quota isn't available in the compute region.
 * `4_deploy_ray_cluster.sh`: Deploys the Ray cluster custom resources on GKE.
 * `5_launch_job.sh`: Submits the NeMo RL job to the Ray cluster.
 * `6_monitor_job.sh`: Tails the logs and monitors the status of the running job.
@@ -30,7 +30,7 @@ Before you run this sample, ensure you have the following:
   - Cloud NAT and VPC network resources
   
   You are billed for these resources for the time that they are running. To avoid incurring charges, delete the resources when you have finished running the sample.
-* Quota and an active Compute Engine reservation (`RESERVATION`) for A4 VMs (`a4-highgpu-8g`, 8 NVIDIA B200 GPUs per node) or A3 Ultra VMs (`a3-ultragpu-8g`, 8 NVIDIA H200 GPUs per node), `n2-highmem-16` CPU VMs, and Managed Lustre capacity (at least 18,000 GiB) in your chosen region.
+* Quota and an active Compute Engine reservation (`RESERVATION`) for A4 VMs (`a4-highgpu-8g`, 8 NVIDIA B200 GPUs per node) or A3 Ultra VMs (`a3-ultragpu-8g`, 8 NVIDIA H200 GPUs per node), `n2-highmem-16` CPU VMs, and Managed Lustre capacity (at least 18,000 GiB) in the zone that you set as `LUSTRE_ZONE`. This zone can be in a different region than the GPU nodes; the nodes reach Managed Lustre through the same VPC network, with higher latency than in the same region.
 * A valid Hugging Face token (`HF_TOKEN`) with access to the `google/gemma-3-27b-it` model, and a Weights & Biases API key (`WANDB_API_KEY`).
 * The `gcloud`, `kubectl`, `helm`, `git`, and `envsubst` CLI tools installed (`4_deploy_ray_cluster.sh` also installs the `kubectl ray` plugin).
 * Identity and Access Management (IAM) permissions to create VPC networks and peering connections, GKE clusters and node pools, and Managed Lustre instances.
@@ -39,7 +39,7 @@ Before you run this sample, ensure you have the following:
 
 To execute this sample, follow these steps:
 
-1. Open `0_env.sh` and update the `PROJECT_ID`, `REGION`, `ZONE`, `RESERVATION`, `HF_TOKEN`, and `WANDB_API_KEY` variables.
+1. Open `0_env.sh` and update the `CONTROL_PLANE_REGION`, `NODE_ZONE`, `LUSTRE_ZONE`, `RESERVATION`, `HF_TOKEN`, and `WANDB_API_KEY` variables.
    
    ```bash
    source 0_env.sh
