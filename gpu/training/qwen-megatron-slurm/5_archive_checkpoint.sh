@@ -41,7 +41,7 @@ DEST="gs://$1/qwen3-30b-a3b/checkpoints"
 gcloud storage cp --recursive "${CKPT_DIR}/iter_0000055" "${DEST}/"
 # Verify shard count matches Lustre before publishing latest checkpoint pointers
 LOCAL_SHARDS="$(find "${CKPT_DIR}/iter_0000055" -maxdepth 1 -type f -name "*.distcp" | wc -l)"
-GCS_SHARDS="$(gcloud storage ls "${DEST}/iter_0000055/*.distcp" | wc -l)"
+GCS_SHARDS="$( (gcloud storage ls \"${DEST}/iter_0000055/*.distcp\" 2>/dev/null || true) | wc -l)"
 echo "Archive verification: shards=${GCS_SHARDS}/${LOCAL_SHARDS}"
 [[ "${LOCAL_SHARDS}" -gt 0 && "${GCS_SHARDS}" -eq "${LOCAL_SHARDS}" ]]
 gcloud storage cp "${CKPT_DIR}/latest_checkpointed_iteration.txt" "${CKPT_DIR}/latest_train_state.pt" "${DEST}/"
