@@ -86,8 +86,8 @@ else
   exit 1
 fi
 
-if [ "${AIHC_ENV_OK:-}" != "1" ] && [ -f "${HOME}/.config/aihypercomputer/i-cuj-004-${TPU_TYPE}.env" ]; then
-  . "${HOME}/.config/aihypercomputer/i-cuj-004-${TPU_TYPE}.env"
+if [ "${AIHC_ENV_OK:-}" != "1" ] && [ -f "${HOME}/.config/aihypercomputer/qwen3-coder-${TPU_TYPE}.env" ]; then
+  . "${HOME}/.config/aihypercomputer/qwen3-coder-${TPU_TYPE}.env"
 fi
 
 if [ -n "${PROJECT_ID:-}" ] && [ -n "${REGION:-}" ] && [ -n "${CLUSTER_NAME:-}" ]; then
@@ -99,9 +99,17 @@ fi
 
 if [ "${TPU_TYPE}" = "v7x" ]; then
 # [START hypercomputer_tpu_infer_qwen3_coder_cleanup_cluster]
-_aihc_require_env() {
-  local _f="${HOME}/.config/aihypercomputer/$1.env"
-  if [ "${AIHC_ENV_OK:-}" != "1" ] && [ -f "${_f}" ]; then . "${_f}"; fi
+type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
+  local _slug _f _best=""
+  if [ "${AIHC_ENV_OK:-}" != "1" ]; then
+    for _slug in "$@"; do
+      _f="${HOME}/.config/aihypercomputer/${_slug}.env"
+      if [ -f "${_f}" ] && { [ -z "${_best}" ] || [ "${_f}" -nt "${_best}" ]; }; then
+        _best="${_f}"
+      fi
+    done
+    if [ -n "${_best}" ]; then . "${_best}"; fi
+  fi
   if [ "${AIHC_ENV_OK:-}" != "1" ]; then
     printf 'Error: environment not initialized. Run Step 1 (Set up environment variables) first.\n' >&2
     return 1
@@ -170,13 +178,22 @@ _aihc_cleanup_cluster_v7x() {
   fi
   return "${_err}"
 }
-_aihc_require_env "i-cuj-004-v7x" && _aihc_cleanup_cluster_v7x
+_aihc_require_env "qwen3-coder-v7x" && _aihc_cleanup_cluster_v7x
 # [END hypercomputer_tpu_infer_qwen3_coder_cleanup_cluster]
+[ $? -eq 0 ] || exit 1
 elif [ "${TPU_TYPE}" = "v6e" ]; then
 # [START hypercomputer_tpu_infer_qwen3_coder_cleanup_cluster_v6e]
-_aihc_require_env() {
-  local _f="${HOME}/.config/aihypercomputer/$1.env"
-  if [ "${AIHC_ENV_OK:-}" != "1" ] && [ -f "${_f}" ]; then . "${_f}"; fi
+type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
+  local _slug _f _best=""
+  if [ "${AIHC_ENV_OK:-}" != "1" ]; then
+    for _slug in "$@"; do
+      _f="${HOME}/.config/aihypercomputer/${_slug}.env"
+      if [ -f "${_f}" ] && { [ -z "${_best}" ] || [ "${_f}" -nt "${_best}" ]; }; then
+        _best="${_f}"
+      fi
+    done
+    if [ -n "${_best}" ]; then . "${_best}"; fi
+  fi
   if [ "${AIHC_ENV_OK:-}" != "1" ]; then
     printf 'Error: environment not initialized. Run Step 1 (Set up environment variables) first.\n' >&2
     return 1
@@ -226,6 +243,7 @@ _aihc_cleanup_cluster_v6e() {
   fi
   return "${_err}"
 }
-_aihc_require_env "i-cuj-004-v6e" && _aihc_cleanup_cluster_v6e
+_aihc_require_env "qwen3-coder-v6e" && _aihc_cleanup_cluster_v6e
 # [END hypercomputer_tpu_infer_qwen3_coder_cleanup_cluster_v6e]
+[ $? -eq 0 ] || exit 1
 fi

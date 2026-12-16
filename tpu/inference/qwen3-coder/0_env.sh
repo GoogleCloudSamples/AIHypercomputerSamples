@@ -118,7 +118,7 @@ _aihc_init_env() {
   printf 'Environment validated and saved to %s (secrets excluded).\n' "${env_file}"
 }
 
-_aihc_init_env "i-cuj-004-v6e" 40 "CLUSTER_NAME" \
+_aihc_init_env "qwen3-coder-v6e" 40 "CLUSTER_NAME" \
   TPU_TYPE CLUSTER_NAME PROJECT_ID REGION ZONE RESERVATION_NAME HF_TOKEN SGLANG_IMAGE
 # [END hypercomputer_tpu_infer_qwen3_coder_env_v6e]
 
@@ -225,7 +225,7 @@ _aihc_init_env() {
   printf 'Environment validated and saved to %s (secrets excluded).\n' "${env_file}"
 }
 
-_aihc_init_env "i-cuj-004-v7x" 40 "CLUSTER_NAME" \
+_aihc_init_env "qwen3-coder-v7x" 40 "CLUSTER_NAME" \
   TPU_TYPE CLUSTER_NAME PROJECT_ID REGION ZONE RESERVATION_NAME HF_TOKEN SGLANG_IMAGE && \
   export WORKLOAD_POLICY_NAME="${CLUSTER_NAME}-2x2x2-policy"
 # [END hypercomputer_tpu_infer_qwen3_coder_env]

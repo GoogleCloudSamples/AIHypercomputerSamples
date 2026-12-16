@@ -19,32 +19,50 @@ TPU_TYPE="${TPU_TYPE:-v7x}"
 
 if [ "${TPU_TYPE}" = "v7x" ]; then
 # [START hypercomputer_tpu_infer_qwen3_coder_apply_manifest]
-_aihc_require_env() {
-  local _f="${HOME}/.config/aihypercomputer/$1.env"
-  if [ "${AIHC_ENV_OK:-}" != "1" ] && [ -f "${_f}" ]; then . "${_f}"; fi
+type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
+  local _slug _f _best=""
+  if [ "${AIHC_ENV_OK:-}" != "1" ]; then
+    for _slug in "$@"; do
+      _f="${HOME}/.config/aihypercomputer/${_slug}.env"
+      if [ -f "${_f}" ] && { [ -z "${_best}" ] || [ "${_f}" -nt "${_best}" ]; }; then
+        _best="${_f}"
+      fi
+    done
+    if [ -n "${_best}" ]; then . "${_best}"; fi
+  fi
   if [ "${AIHC_ENV_OK:-}" != "1" ]; then
     printf 'Error: environment not initialized. Run Step 1 (Set up environment variables) first.\n' >&2
     return 1
   fi
 }
-_aihc_require_env "i-cuj-004-v7x" && {
+_aihc_require_env "qwen3-coder-v7x" && {
   envsubst '$SGLANG_IMAGE' < qwen3-coder-480b-multihost-disagg-v7x.yaml | kubectl apply -f -
 }
 # [END hypercomputer_tpu_infer_qwen3_coder_apply_manifest]
+[ $? -eq 0 ] || exit 1
 elif [ "${TPU_TYPE}" = "v6e" ]; then
 # [START hypercomputer_tpu_infer_qwen3_coder_apply_manifest_v6e]
-_aihc_require_env() {
-  local _f="${HOME}/.config/aihypercomputer/$1.env"
-  if [ "${AIHC_ENV_OK:-}" != "1" ] && [ -f "${_f}" ]; then . "${_f}"; fi
+type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
+  local _slug _f _best=""
+  if [ "${AIHC_ENV_OK:-}" != "1" ]; then
+    for _slug in "$@"; do
+      _f="${HOME}/.config/aihypercomputer/${_slug}.env"
+      if [ -f "${_f}" ] && { [ -z "${_best}" ] || [ "${_f}" -nt "${_best}" ]; }; then
+        _best="${_f}"
+      fi
+    done
+    if [ -n "${_best}" ]; then . "${_best}"; fi
+  fi
   if [ "${AIHC_ENV_OK:-}" != "1" ]; then
     printf 'Error: environment not initialized. Run Step 1 (Set up environment variables) first.\n' >&2
     return 1
   fi
 }
-_aihc_require_env "i-cuj-004-v6e" && {
+_aihc_require_env "qwen3-coder-v6e" && {
   envsubst '$SGLANG_IMAGE' < qwen3-coder-30b-multihost-disagg-v6e-2x4.yaml | kubectl apply -f -
 }
 # [END hypercomputer_tpu_infer_qwen3_coder_apply_manifest_v6e]
+[ $? -eq 0 ] || exit 1
 else
   echo "Unsupported TPU_TYPE: ${TPU_TYPE}" >&2
   exit 1

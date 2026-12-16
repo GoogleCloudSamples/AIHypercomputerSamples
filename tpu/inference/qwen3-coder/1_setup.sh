@@ -37,7 +37,7 @@ if ! gcloud compute networks describe default --project="${PROJECT_ID}" >/dev/nu
 fi
 
 # [START hypercomputer_tpu_infer_qwen3_coder_create_cluster]
-_aihc_require_env() {
+type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
   local _slug _f _best=""
   if [ "${AIHC_ENV_OK:-}" != "1" ]; then
     for _slug in "$@"; do
@@ -53,7 +53,7 @@ _aihc_require_env() {
     return 1
   fi
 }
-_aihc_require_env "i-cuj-004-v7x" "i-cuj-004-v6e" && {
+_aihc_require_env "qwen3-coder-v7x" "qwen3-coder-v6e" && {
   if _desc_err="$(gcloud container clusters describe "${CLUSTER_NAME}" \
       --location="${REGION}" \
       --project="${PROJECT_ID}" 2>&1 >/dev/null)"; then
@@ -74,18 +74,27 @@ _aihc_require_env "i-cuj-004-v7x" "i-cuj-004-v6e" && {
   fi
 }
 # [END hypercomputer_tpu_infer_qwen3_coder_create_cluster]
+[ $? -eq 0 ] || exit 1
 
 if [ "${TPU_TYPE}" = "v7x" ]; then
 # [START hypercomputer_tpu_infer_qwen3_coder_create_workload_policy]
-_aihc_require_env() {
-  local _f="${HOME}/.config/aihypercomputer/$1.env"
-  if [ "${AIHC_ENV_OK:-}" != "1" ] && [ -f "${_f}" ]; then . "${_f}"; fi
+type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
+  local _slug _f _best=""
+  if [ "${AIHC_ENV_OK:-}" != "1" ]; then
+    for _slug in "$@"; do
+      _f="${HOME}/.config/aihypercomputer/${_slug}.env"
+      if [ -f "${_f}" ] && { [ -z "${_best}" ] || [ "${_f}" -nt "${_best}" ]; }; then
+        _best="${_f}"
+      fi
+    done
+    if [ -n "${_best}" ]; then . "${_best}"; fi
+  fi
   if [ "${AIHC_ENV_OK:-}" != "1" ]; then
     printf 'Error: environment not initialized. Run Step 1 (Set up environment variables) first.\n' >&2
     return 1
   fi
 }
-_aihc_require_env "i-cuj-004-v7x" && {
+_aihc_require_env "qwen3-coder-v7x" && {
   export WORKLOAD_POLICY_NAME="${WORKLOAD_POLICY_NAME:-${CLUSTER_NAME}-2x2x2-policy}"
   if _desc_err="$(gcloud compute resource-policies describe "${WORKLOAD_POLICY_NAME}" \
       --region="${REGION}" \
@@ -108,18 +117,27 @@ _aihc_require_env "i-cuj-004-v7x" && {
   fi
 }
 # [END hypercomputer_tpu_infer_qwen3_coder_create_workload_policy]
+[ $? -eq 0 ] || exit 1
 
 if [ "${USE_FLEX_START:-false}" = "true" ]; then
 # [START hypercomputer_tpu_infer_qwen3_coder_create_nodepools_flex_start]
-_aihc_require_env() {
-  local _f="${HOME}/.config/aihypercomputer/$1.env"
-  if [ "${AIHC_ENV_OK:-}" != "1" ] && [ -f "${_f}" ]; then . "${_f}"; fi
+type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
+  local _slug _f _best=""
+  if [ "${AIHC_ENV_OK:-}" != "1" ]; then
+    for _slug in "$@"; do
+      _f="${HOME}/.config/aihypercomputer/${_slug}.env"
+      if [ -f "${_f}" ] && { [ -z "${_best}" ] || [ "${_f}" -nt "${_best}" ]; }; then
+        _best="${_f}"
+      fi
+    done
+    if [ -n "${_best}" ]; then . "${_best}"; fi
+  fi
   if [ "${AIHC_ENV_OK:-}" != "1" ]; then
     printf 'Error: environment not initialized. Run Step 1 (Set up environment variables) first.\n' >&2
     return 1
   fi
 }
-_aihc_require_env "i-cuj-004-v7x" && {
+_aihc_require_env "qwen3-coder-v7x" && {
   export WORKLOAD_POLICY_NAME="${WORKLOAD_POLICY_NAME:-${CLUSTER_NAME}-2x2x2-policy}"
   _err=0
   for _pool in tpu7x-pool-0 tpu7x-pool-1; do
@@ -156,17 +174,26 @@ _aihc_require_env "i-cuj-004-v7x" && {
   [ "${_err}" -eq 0 ]
 }
 # [END hypercomputer_tpu_infer_qwen3_coder_create_nodepools_flex_start]
+[ $? -eq 0 ] || exit 1
 elif [ "${USE_SPOT:-false}" = "true" ]; then
 # [START hypercomputer_tpu_infer_qwen3_coder_create_nodepools_spot]
-_aihc_require_env() {
-  local _f="${HOME}/.config/aihypercomputer/$1.env"
-  if [ "${AIHC_ENV_OK:-}" != "1" ] && [ -f "${_f}" ]; then . "${_f}"; fi
+type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
+  local _slug _f _best=""
+  if [ "${AIHC_ENV_OK:-}" != "1" ]; then
+    for _slug in "$@"; do
+      _f="${HOME}/.config/aihypercomputer/${_slug}.env"
+      if [ -f "${_f}" ] && { [ -z "${_best}" ] || [ "${_f}" -nt "${_best}" ]; }; then
+        _best="${_f}"
+      fi
+    done
+    if [ -n "${_best}" ]; then . "${_best}"; fi
+  fi
   if [ "${AIHC_ENV_OK:-}" != "1" ]; then
     printf 'Error: environment not initialized. Run Step 1 (Set up environment variables) first.\n' >&2
     return 1
   fi
 }
-_aihc_require_env "i-cuj-004-v7x" && {
+_aihc_require_env "qwen3-coder-v7x" && {
   export WORKLOAD_POLICY_NAME="${WORKLOAD_POLICY_NAME:-${CLUSTER_NAME}-2x2x2-policy}"
   _err=0
   for _pool in tpu7x-pool-0 tpu7x-pool-1; do
@@ -199,17 +226,26 @@ _aihc_require_env "i-cuj-004-v7x" && {
   [ "${_err}" -eq 0 ]
 }
 # [END hypercomputer_tpu_infer_qwen3_coder_create_nodepools_spot]
+[ $? -eq 0 ] || exit 1
 else
 # [START hypercomputer_tpu_infer_qwen3_coder_create_nodepools]
-_aihc_require_env() {
-  local _f="${HOME}/.config/aihypercomputer/$1.env"
-  if [ "${AIHC_ENV_OK:-}" != "1" ] && [ -f "${_f}" ]; then . "${_f}"; fi
+type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
+  local _slug _f _best=""
+  if [ "${AIHC_ENV_OK:-}" != "1" ]; then
+    for _slug in "$@"; do
+      _f="${HOME}/.config/aihypercomputer/${_slug}.env"
+      if [ -f "${_f}" ] && { [ -z "${_best}" ] || [ "${_f}" -nt "${_best}" ]; }; then
+        _best="${_f}"
+      fi
+    done
+    if [ -n "${_best}" ]; then . "${_best}"; fi
+  fi
   if [ "${AIHC_ENV_OK:-}" != "1" ]; then
     printf 'Error: environment not initialized. Run Step 1 (Set up environment variables) first.\n' >&2
     return 1
   fi
 }
-_aihc_require_env "i-cuj-004-v7x" && {
+_aihc_require_env "qwen3-coder-v7x" && {
   export WORKLOAD_POLICY_NAME="${WORKLOAD_POLICY_NAME:-${CLUSTER_NAME}-2x2x2-policy}"
   _err=0
   for _pool in tpu7x-pool-0 tpu7x-pool-1; do
@@ -243,19 +279,28 @@ _aihc_require_env "i-cuj-004-v7x" && {
   [ "${_err}" -eq 0 ]
 }
 # [END hypercomputer_tpu_infer_qwen3_coder_create_nodepools]
+[ $? -eq 0 ] || exit 1
 fi
 elif [ "${TPU_TYPE}" = "v6e" ]; then
 if [ "${USE_FLEX_START:-false}" = "true" ]; then
 # [START hypercomputer_tpu_infer_qwen3_coder_create_nodepools_v6e_flex_start]
-_aihc_require_env() {
-  local _f="${HOME}/.config/aihypercomputer/$1.env"
-  if [ "${AIHC_ENV_OK:-}" != "1" ] && [ -f "${_f}" ]; then . "${_f}"; fi
+type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
+  local _slug _f _best=""
+  if [ "${AIHC_ENV_OK:-}" != "1" ]; then
+    for _slug in "$@"; do
+      _f="${HOME}/.config/aihypercomputer/${_slug}.env"
+      if [ -f "${_f}" ] && { [ -z "${_best}" ] || [ "${_f}" -nt "${_best}" ]; }; then
+        _best="${_f}"
+      fi
+    done
+    if [ -n "${_best}" ]; then . "${_best}"; fi
+  fi
   if [ "${AIHC_ENV_OK:-}" != "1" ]; then
     printf 'Error: environment not initialized. Run Step 1 (Set up environment variables) first.\n' >&2
     return 1
   fi
 }
-_aihc_require_env "i-cuj-004-v6e" && {
+_aihc_require_env "qwen3-coder-v6e" && {
   _err=0
   for _pool in tpu-v6e-pool-0 tpu-v6e-pool-1; do
     if _desc_err="$(gcloud container node-pools describe "${_pool}" \
@@ -291,17 +336,26 @@ _aihc_require_env "i-cuj-004-v6e" && {
   [ "${_err}" -eq 0 ]
 }
 # [END hypercomputer_tpu_infer_qwen3_coder_create_nodepools_v6e_flex_start]
+[ $? -eq 0 ] || exit 1
 elif [ "${USE_SPOT:-false}" = "true" ]; then
 # [START hypercomputer_tpu_infer_qwen3_coder_create_nodepools_v6e_spot]
-_aihc_require_env() {
-  local _f="${HOME}/.config/aihypercomputer/$1.env"
-  if [ "${AIHC_ENV_OK:-}" != "1" ] && [ -f "${_f}" ]; then . "${_f}"; fi
+type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
+  local _slug _f _best=""
+  if [ "${AIHC_ENV_OK:-}" != "1" ]; then
+    for _slug in "$@"; do
+      _f="${HOME}/.config/aihypercomputer/${_slug}.env"
+      if [ -f "${_f}" ] && { [ -z "${_best}" ] || [ "${_f}" -nt "${_best}" ]; }; then
+        _best="${_f}"
+      fi
+    done
+    if [ -n "${_best}" ]; then . "${_best}"; fi
+  fi
   if [ "${AIHC_ENV_OK:-}" != "1" ]; then
     printf 'Error: environment not initialized. Run Step 1 (Set up environment variables) first.\n' >&2
     return 1
   fi
 }
-_aihc_require_env "i-cuj-004-v6e" && {
+_aihc_require_env "qwen3-coder-v6e" && {
   _err=0
   for _pool in tpu-v6e-pool-0 tpu-v6e-pool-1; do
     if _desc_err="$(gcloud container node-pools describe "${_pool}" \
@@ -333,17 +387,26 @@ _aihc_require_env "i-cuj-004-v6e" && {
   [ "${_err}" -eq 0 ]
 }
 # [END hypercomputer_tpu_infer_qwen3_coder_create_nodepools_v6e_spot]
+[ $? -eq 0 ] || exit 1
 else
 # [START hypercomputer_tpu_infer_qwen3_coder_create_nodepools_v6e]
-_aihc_require_env() {
-  local _f="${HOME}/.config/aihypercomputer/$1.env"
-  if [ "${AIHC_ENV_OK:-}" != "1" ] && [ -f "${_f}" ]; then . "${_f}"; fi
+type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
+  local _slug _f _best=""
+  if [ "${AIHC_ENV_OK:-}" != "1" ]; then
+    for _slug in "$@"; do
+      _f="${HOME}/.config/aihypercomputer/${_slug}.env"
+      if [ -f "${_f}" ] && { [ -z "${_best}" ] || [ "${_f}" -nt "${_best}" ]; }; then
+        _best="${_f}"
+      fi
+    done
+    if [ -n "${_best}" ]; then . "${_best}"; fi
+  fi
   if [ "${AIHC_ENV_OK:-}" != "1" ]; then
     printf 'Error: environment not initialized. Run Step 1 (Set up environment variables) first.\n' >&2
     return 1
   fi
 }
-_aihc_require_env "i-cuj-004-v6e" && {
+_aihc_require_env "qwen3-coder-v6e" && {
   _err=0
   for _pool in tpu-v6e-pool-0 tpu-v6e-pool-1; do
     if _desc_err="$(gcloud container node-pools describe "${_pool}" \
@@ -376,6 +439,7 @@ _aihc_require_env "i-cuj-004-v6e" && {
   [ "${_err}" -eq 0 ]
 }
 # [END hypercomputer_tpu_infer_qwen3_coder_create_nodepools_v6e]
+[ $? -eq 0 ] || exit 1
 fi
 else
   echo "Unsupported TPU_TYPE: ${TPU_TYPE}" >&2
@@ -383,7 +447,7 @@ else
 fi
 
 # [START hypercomputer_tpu_infer_qwen3_coder_get_creds]
-_aihc_require_env() {
+type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
   local _slug _f _best=""
   if [ "${AIHC_ENV_OK:-}" != "1" ]; then
     for _slug in "$@"; do
@@ -399,11 +463,12 @@ _aihc_require_env() {
     return 1
   fi
 }
-_aihc_require_env "i-cuj-004-v7x" "i-cuj-004-v6e" && \
+_aihc_require_env "qwen3-coder-v7x" "qwen3-coder-v6e" && \
   gcloud container clusters get-credentials "${CLUSTER_NAME}" \
     --location="${REGION}" \
     --project="${PROJECT_ID}"
 # [END hypercomputer_tpu_infer_qwen3_coder_get_creds]
+[ $? -eq 0 ] || exit 1
 
 # [START hypercomputer_tpu_infer_qwen3_coder_create_secret]
 _aihc_require_hf_token() {
@@ -420,6 +485,7 @@ _aihc_require_hf_token && {
       --dry-run=client -o yaml | kubectl apply --server-side -f -
 }
 # [END hypercomputer_tpu_infer_qwen3_coder_create_secret]
+[ $? -eq 0 ] || exit 1
 
 # [START hypercomputer_tpu_infer_qwen3_coder_install_lws]
 _aihc_wait_lws_webhook() {
@@ -468,3 +534,4 @@ EOF
 kubectl apply --server-side -f https://github.com/kubernetes-sigs/lws/releases/download/v1.0.0/manifests.yaml && \
   _aihc_wait_lws_webhook
 # [END hypercomputer_tpu_infer_qwen3_coder_install_lws]
+[ $? -eq 0 ] || exit 1
