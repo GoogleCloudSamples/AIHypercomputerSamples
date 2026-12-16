@@ -16,11 +16,30 @@
 
 set -euo pipefail
 
+type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
+  [ "${AIHC_ENV_OK:-}" = "1" ] || [ ! -f "${HOME}/.config/aihypercomputer/$1.env" ] || . "${HOME}/.config/aihypercomputer/$1.env"
+  [ "${AIHC_ENV_OK:-}" = "1" ] || { printf 'Error: environment not initialized. Run Step 1 (Set up your environment variables) first.\n' >&2; return 1; }
+}
+_aihc_require_env "pt-cuj-003-qwen"
+
 echo "[$(date)] ==================== Storage setup started. ===================="
 
 echo "[$(date)] ==================== Creating Cloud Storage bucket... ===================="
 # [START hypercomputer_tpu_tune_qwen3_30b_rl_create_bucket]
-gcloud storage buckets create "gs://${GCS_BUCKET:?}" --project="${PROJECT:?}" --location="${REGION:?}" || true
+type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
+  [ "${AIHC_ENV_OK:-}" = "1" ] || [ ! -f "${HOME}/.config/aihypercomputer/$1.env" ] || . "${HOME}/.config/aihypercomputer/$1.env"
+  [ "${AIHC_ENV_OK:-}" = "1" ] || { printf 'Error: environment not initialized. Run Step 1 (Set up your environment variables) first.\n' >&2; return 1; }
+}
+if _aihc_require_env "pt-cuj-003-qwen"; then
+  if gcloud storage buckets describe "gs://${GCS_BUCKET:?}" --project="${PROJECT:?}" >/dev/null 2>&1; then
+    echo "Cloud Storage bucket gs://${GCS_BUCKET} already exists in project ${PROJECT}."
+  else
+    gcloud storage buckets create "gs://${GCS_BUCKET:?}" \
+      --project="${PROJECT:?}" \
+      --location="${REGION:?}" \
+      --uniform-bucket-level-access
+  fi
+fi
 # [END hypercomputer_tpu_tune_qwen3_30b_rl_create_bucket]
 echo "[$(date)] ==================== Cloud Storage bucket created. ===================="
 echo "[$(date)] ==================== Storage setup finished. ===================="
