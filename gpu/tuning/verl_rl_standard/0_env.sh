@@ -24,9 +24,9 @@ export NODEPOOL_TIMEOUT="YOUR_NODEPOOL_TIMEOUT"
 
 # [START hypercomputer_gpu_train_ray_verl_std_env]
 export PROJECT_ID="$(gcloud config get project 2>/dev/null || true)"
-export CONTROL_PLANE_REGION="YOUR_REGION"
-export NODE_ZONE="YOUR_ZONE"
-export CLUSTER_NAME="YOUR_CLUSTER_NAME"
+export CONTROL_PLANE_REGION="YOUR_REGION" # e.g., europe-north1
+export NODE_ZONE="YOUR_ZONE" # e.g., europe-north1-b
+export CLUSTER_NAME="YOUR_CLUSTER_NAME" # e.g., verl-rl-cluster
 export KSA_NAME="YOUR_KSA_NAME"
 export GS_BUCKET="YOUR_GCS_BUCKET"
 export NAMESPACE="default"
@@ -92,8 +92,11 @@ _aihc_init_env() {
       _val="${_trimmed}"
       export "${_v}=${_val}"
     fi
-    case "${_val}" in
-      ""|YOUR_*)
+    case "${_v}:${_val}" in
+      RESERVATION:)
+        # Optional: leave empty to use on-demand capacity (--reservation-affinity=none).
+        ;;
+      *:|*:YOUR_*)
         printf 'Error: %s is empty or still uses an unreplaced placeholder.\n' "${_v}" >&2
         _err=1
         ;;

@@ -39,7 +39,6 @@ env_vars:
   NUM_WORKERS: "2"
   CPUS_PER_WORKER: "180"
   GPUS_PER_WORKER: "8"
-  NCCL_NET_PLUGIN: "/usr/local/gib/lib64/libnccl-net_internal.so"
   NCCL_CROSS_NIC: "0"
   NCCL_NET_GDR_LEVEL: "PIX"
   NCCL_P2P_NET_CHUNKSIZE: "131072"

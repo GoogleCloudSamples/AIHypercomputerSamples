@@ -91,7 +91,7 @@ spec:
           # Download model sequentially to support GCS FUSE direct streaming writes
           if [ ! -d "/data/Qwen2.5-32B-Instruct" ]; then
             echo "Downloading Qwen2.5-32B-Instruct..."
-            huggingface-cli download Qwen/Qwen2.5-32B-Instruct --local-dir /data/Qwen2.5-32B-Instruct --local-dir-use-symlinks False
+            hf download Qwen/Qwen2.5-32B-Instruct --local-dir /data/Qwen2.5-32B-Instruct
           else
             echo "Model Qwen2.5-32B-Instruct already exists in /data/Qwen2.5-32B-Instruct"
           fi

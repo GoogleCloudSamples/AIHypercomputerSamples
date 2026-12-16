@@ -32,6 +32,7 @@ _aihc_require_env() {
 _aihc_require_env "pt-cuj-008-standard"
 
 # [START hypercomputer_gpu_train_ray_verl_std_create_env]
+# Use Python 3.11 or 3.12 (avoid Python 3.14) for compatibility with ray[default]==2.47.0.
 if [ ! -d "env" ]; then
   echo "Creating local virtual environment for Ray client..."
   python3 -m venv env
@@ -85,9 +86,13 @@ kubectl wait --for=condition=ready pod \
   -n "${NAMESPACE}" --timeout=300s && {
   echo "Starting port-forwarding loop to ${SVC_NAME} on 127.0.0.1:8265..."
   run_port_forward() {
+      local child_pid=""
+      trap '[ -n "${child_pid}" ] && kill "${child_pid}" 2>/dev/null || true; exit 0' TERM INT
       while true; do
-          kubectl port-forward --address 127.0.0.1 svc/"${SVC_NAME}" 8265:8265 -n "${NAMESPACE}" >/dev/null || \
-            echo "Warning: port-forward exited; retrying in 1s..." >&2
+          kubectl port-forward --address 127.0.0.1 svc/"${SVC_NAME}" 8265:8265 -n "${NAMESPACE}" >/dev/null &
+          child_pid=$!
+          wait "${child_pid}" || echo "Warning: port-forward exited; retrying in 1s..." >&2
+          child_pid=""
           sleep 1
       done
   }

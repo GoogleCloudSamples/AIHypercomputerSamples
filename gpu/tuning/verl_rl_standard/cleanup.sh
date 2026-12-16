@@ -182,22 +182,32 @@ echo "Deleting VPC Networks and Subnets..."
   # Delete RDMA subnets
   echo "Deleting RDMA subnets..."
   for N in $(seq 0 7); do
-    if gcloud compute networks subnets describe "${RDMA_NETWORK_PREFIX}-sub-${N}" --region="${CONTROL_PLANE_REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+    if _desc_err="$(gcloud compute networks subnets describe "${RDMA_NETWORK_PREFIX}-sub-${N}" --region="${CONTROL_PLANE_REGION}" --project="${PROJECT_ID}" 2>&1 >/dev/null)"; then
       echo "Deleting subnet ${RDMA_NETWORK_PREFIX}-sub-${N}..."
       gcloud compute networks subnets delete "${RDMA_NETWORK_PREFIX}-sub-${N}" --region="${CONTROL_PLANE_REGION}" --project="${PROJECT_ID}" --quiet || _net_cleanup_err=1
+    else
+      case "${_desc_err}" in
+        *404*|*NOT_FOUND*|*"not found"*|*"Not found"*|*"does not exist"*) ;;
+        *) printf 'Error checking subnet %s-sub-%s:\n%s\n' "${RDMA_NETWORK_PREFIX}" "${N}" "${_desc_err}" >&2; _net_cleanup_err=1 ;;
+      esac
     fi
   done
 
   # Delete GVNIC subnet
-  if gcloud compute networks subnets describe "${GVNIC_NETWORK_PREFIX}-sub" --region="${CONTROL_PLANE_REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+  if _desc_err="$(gcloud compute networks subnets describe "${GVNIC_NETWORK_PREFIX}-sub" --region="${CONTROL_PLANE_REGION}" --project="${PROJECT_ID}" 2>&1 >/dev/null)"; then
     echo "Deleting GVNIC subnet ${GVNIC_NETWORK_PREFIX}-sub..."
     gcloud compute networks subnets delete "${GVNIC_NETWORK_PREFIX}-sub" --region="${CONTROL_PLANE_REGION}" --project="${PROJECT_ID}" --quiet || _net_cleanup_err=1
+  else
+    case "${_desc_err}" in
+      *404*|*NOT_FOUND*|*"not found"*|*"Not found"*|*"does not exist"*) ;;
+      *) printf 'Error checking subnet %s-sub:\n%s\n' "${GVNIC_NETWORK_PREFIX}" "${_desc_err}" >&2; _net_cleanup_err=1 ;;
+    esac
   fi
 
   # Delete VPC networks with bounded retries
   delete_vpc_network_with_retry() {
-    local net_name="$1" _deleted=0
-    if gcloud compute networks describe "${net_name}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+    local net_name="$1" _deleted=0 _desc_err=""
+    if _desc_err="$(gcloud compute networks describe "${net_name}" --project="${PROJECT_ID}" 2>&1 >/dev/null)"; then
       echo "Deleting network ${net_name}..."
       for attempt in 1 2 3 4 5 6; do
         delete_network_firewalls "${net_name}"
@@ -210,6 +220,11 @@ echo "Deleting VPC Networks and Subnets..."
         sleep 10
       done
       [ "${_deleted}" -eq 1 ] || _net_cleanup_err=1
+    else
+      case "${_desc_err}" in
+        *404*|*NOT_FOUND*|*"not found"*|*"Not found"*|*"does not exist"*) ;;
+        *) printf 'Error checking network %s:\n%s\n' "${net_name}" "${_desc_err}" >&2; _net_cleanup_err=1 ;;
+      esac
     fi
   }
 
