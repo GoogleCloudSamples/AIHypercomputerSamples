@@ -41,6 +41,7 @@ if [[ "${TPU_TYPE}" == "v6e" ]]; then
   # [END hypercomputer_tpu_infer_qwen3_5_397b_multihost_deploy_cleanup_v6e]
 else
   # [START hypercomputer_tpu_infer_qwen3_5_397b_multihost_deploy_cleanup]
+  kubectl delete -f v7x_qwen3_5_benchmark_multihost_slice.yaml --ignore-not-found || true
   kubectl delete -f v7x_qwen3_5_server_multihost_slice.yaml --ignore-not-found || true
   kubectl delete secret hf-secret --ignore-not-found || true
   # [END hypercomputer_tpu_infer_qwen3_5_397b_multihost_deploy_cleanup]
@@ -69,7 +70,7 @@ if [[ "${TPU_TYPE}" == "v6e" ]]; then
       --quiet || true
   # [END hypercomputer_tpu_infer_qwen3_5_397b_multihost_cluster_cleanup_v6e]
 else
-  # [START hypercomputer_tpu_infer_qwen3_5_397b_multihost_cluster_cleanup]
+  # [START hypercomputer_tpu_infer_qwen3_5_397b_multihost_nodepool_cleanup]
   for NODE_POOL_NAME in np-0 np-1; do
     gcloud container node-pools delete "${NODE_POOL_NAME}" \
         --cluster="${CLUSTER_NAME}" \
@@ -77,7 +78,9 @@ else
         --project="${PROJECT_ID}" \
         --quiet || true
   done
+  # [END hypercomputer_tpu_infer_qwen3_5_397b_multihost_nodepool_cleanup]
 
+  # [START hypercomputer_tpu_infer_qwen3_5_397b_multihost_cluster_cleanup]
   gcloud container clusters delete "${CLUSTER_NAME}" \
       --location="${REGION}" \
       --project="${PROJECT_ID}" \

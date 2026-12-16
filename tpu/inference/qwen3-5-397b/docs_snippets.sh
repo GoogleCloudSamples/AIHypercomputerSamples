@@ -19,7 +19,11 @@ gcloud container node-pools create "${NODE_POOL_NAME}" \
     --location="${REGION}" \
     --node-locations="${ZONE}" \
     --project="${PROJECT_ID}" \
-    --num-nodes=1 \
+    --num-nodes=0 \
+    --enable-autoscaling \
+    --min-nodes=0 \
+    --max-nodes=1 \
+    --reservation-affinity=none \
     --flex-start
 # [END hypercomputer_tpu_infer_qwen3_5_397b_nodepool_create_flex_start]
 

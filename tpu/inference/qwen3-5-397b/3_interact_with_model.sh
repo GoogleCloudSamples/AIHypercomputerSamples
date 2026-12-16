@@ -73,7 +73,7 @@ else
           "messages": [
               {"role": "user", "content": "Hello! Tell me a joke."}
           ],
-          "max_tokens": 512,
+          "max_tokens": 1024,
           "temperature": 0.7
       }' | jq .
   # [END hypercomputer_tpu_infer_qwen3_5_397b_interact]

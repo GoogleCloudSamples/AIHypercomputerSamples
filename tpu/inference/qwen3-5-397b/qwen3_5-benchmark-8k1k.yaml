@@ -48,6 +48,14 @@ spec:
         --max-concurrency=256 \
         --ignore-eos
     env:
+    - name: VLLM_PLUGINS
+      value: ""
+    - name: VLLM_TARGET_DEVICE
+      value: "cpu"
+    - name: JAX_PLATFORMS
+      value: "cpu"
+    - name: PYTHONUNBUFFERED
+      value: "1"
     - name: HUGGING_FACE_HUB_TOKEN
       valueFrom:
         secretKeyRef:
