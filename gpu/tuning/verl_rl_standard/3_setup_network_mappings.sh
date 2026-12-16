@@ -16,10 +16,24 @@
 
 set -euo pipefail
 
+_aihc_require_env() {
+  local slug="$1"
+  local env_file="${HOME}/.config/aihypercomputer/${slug}.env"
+  if [ "${AIHC_ENV_OK:-}" != "1" ] && [ -f "${env_file}" ]; then
+    # shellcheck disable=SC1090
+    . "${env_file}"
+  fi
+  if [ "${AIHC_ENV_OK:-}" != "1" ]; then
+    printf 'Error: environment not initialized. Run Step 1 (Prepare your environment) first.\n' >&2
+    return 1
+  fi
+}
+
+_aihc_require_env "pt-cuj-008-standard"
+
 echo "Applying network mappings..."
 # [START hypercomputer_gpu_train_ray_verl_std_apply_network_mappings]
-envsubst < network-mapping.yaml | kubectl apply -f -
+envsubst '${GVNIC_NETWORK_PREFIX} ${RDMA_NETWORK_PREFIX}' < network-mapping.yaml | kubectl apply -f -
 # [END hypercomputer_gpu_train_ray_verl_std_apply_network_mappings]
 
 echo "Network mappings applied."
-

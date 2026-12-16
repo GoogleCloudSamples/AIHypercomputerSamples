@@ -17,9 +17,24 @@
 set -euo pipefail
 set -x
 
+_aihc_require_env() {
+  local slug="$1"
+  local env_file="${HOME}/.config/aihypercomputer/${slug}.env"
+  if [ "${AIHC_ENV_OK:-}" != "1" ] && [ -f "${env_file}" ]; then
+    # shellcheck disable=SC1090
+    . "${env_file}"
+  fi
+  if [ "${AIHC_ENV_OK:-}" != "1" ]; then
+    printf 'Error: environment not initialized. Run Step 1 (Prepare your environment) first.\n' >&2
+    return 1
+  fi
+}
+
+_aihc_require_env "pt-cuj-008-autopilot"
+
 echo "Applying Ray Cluster..."
 # [START hypercomputer_gpu_train_ray_verl_auto_deploy_ray]
-envsubst < "ray-cluster-auto-dranet.yaml" | kubectl apply -n "${NAMESPACE}" -f -
+envsubst '${KSA_NAME}' < "ray-cluster-auto-dranet.yaml" | kubectl apply -n "${NAMESPACE}" -f -
 # [END hypercomputer_gpu_train_ray_verl_auto_deploy_ray]
 
 echo "Debug: RayCluster resource status:"
@@ -32,6 +47,7 @@ ELAPSED=0
 until [ -n "$(kubectl get pods -l "${WORKER_LABELS}" -n "${NAMESPACE}" --no-headers 2>/dev/null)" ]; do
   if [ $ELAPSED -ge $TIMEOUT ]; then
     echo "Error: Timeout waiting for Ray GPU worker pods to be created."
+    kubectl describe raycluster b200-ray-cluster-dranet -n "${NAMESPACE}" || true
     exit 1
   fi
   echo "Debug: Current pods in namespace ${NAMESPACE}:"

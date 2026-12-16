@@ -25,25 +25,51 @@ cd AIHypercomputerSamples/gpu/tuning/verl_rl_standard
 # [END hypercomputer_gpu_train_ray_chdir_std]
 
 # [START hypercomputer_gpu_train_ray_watch_pods]
-watch kubectl get pods -n ${NAMESPACE}
+{ [ "${AIHC_ENV_OK:-}" = "1" ] || . "${HOME}/.config/aihypercomputer/pt-cuj-008-autopilot.env"; } && \
+  _aihc_require_env "pt-cuj-008-autopilot" && \
+  watch kubectl get pods -n "${NAMESPACE}"
 # [END hypercomputer_gpu_train_ray_watch_pods]
 
 # [START hypercomputer_gpu_train_ray_logs_data_prep]
-kubectl logs -n ${NAMESPACE} -l job-name=data-prep-job -f
+{ [ "${AIHC_ENV_OK:-}" = "1" ] || . "${HOME}/.config/aihypercomputer/pt-cuj-008-autopilot.env"; } && \
+  _aihc_require_env "pt-cuj-008-autopilot" && \
+  kubectl logs -n "${NAMESPACE}" -l job-name=data-prep-job -f
 # [END hypercomputer_gpu_train_ray_logs_data_prep]
 
+# [START hypercomputer_gpu_train_ray_std_logs_data_prep]
+{ [ "${AIHC_ENV_OK:-}" = "1" ] || . "${HOME}/.config/aihypercomputer/pt-cuj-008-standard.env"; } && \
+  _aihc_require_env "pt-cuj-008-standard" && \
+  kubectl logs -n "${NAMESPACE}" -l job-name=data-prep-job -f
+# [END hypercomputer_gpu_train_ray_std_logs_data_prep]
+
 # [START hypercomputer_gpu_train_ray_verl_auto_job_logs]
-ray job logs "${JOB_ID}" --address "http://localhost:8265" --follow
+{ [ "${AIHC_ENV_OK:-}" = "1" ] || . "${HOME}/.config/aihypercomputer/pt-cuj-008-autopilot.env"; } && \
+  _aihc_require_env "pt-cuj-008-autopilot" && \
+  ray job logs "${JOB_ID:?Set JOB_ID from the ray job submit output}" --address "http://localhost:8265" --follow
 # [END hypercomputer_gpu_train_ray_verl_auto_job_logs]
 
+# [START hypercomputer_gpu_train_ray_verl_std_job_logs]
+{ [ "${AIHC_ENV_OK:-}" = "1" ] || . "${HOME}/.config/aihypercomputer/pt-cuj-008-standard.env"; } && \
+  _aihc_require_env "pt-cuj-008-standard" && \
+  ray job logs "${JOB_ID:?Set JOB_ID from the ray job submit output}" --address "http://localhost:8265" --follow
+# [END hypercomputer_gpu_train_ray_verl_std_job_logs]
+
 # [START hypercomputer_gpu_train_ray_verl_auto_verify_checkpoints]
-gcloud storage ls "gs://${GS_BUCKET}/verl/checkpoints/"
+{ [ "${AIHC_ENV_OK:-}" = "1" ] || . "${HOME}/.config/aihypercomputer/pt-cuj-008-autopilot.env"; } && \
+  _aihc_require_env "pt-cuj-008-autopilot" && \
+  gcloud storage ls -r "gs://${GS_BUCKET}/verl/checkpoints/"
 # [END hypercomputer_gpu_train_ray_verl_auto_verify_checkpoints]
 
+# [START hypercomputer_gpu_train_ray_verl_std_verify_checkpoints]
+{ [ "${AIHC_ENV_OK:-}" = "1" ] || . "${HOME}/.config/aihypercomputer/pt-cuj-008-standard.env"; } && \
+  _aihc_require_env "pt-cuj-008-standard" && \
+  gcloud storage ls -r "gs://${GS_BUCKET}/verl/checkpoints/"
+# [END hypercomputer_gpu_train_ray_verl_std_verify_checkpoints]
+
 # [START hypercomputer_gpu_train_ray_verl_auto_kill_port_forward]
-kill ${PF_LOOP_PID}
+[ -n "${PF_LOOP_PID:-}" ] && kill "${PF_LOOP_PID}" 2>/dev/null || true
 # [END hypercomputer_gpu_train_ray_verl_auto_kill_port_forward]
 
 # [START hypercomputer_gpu_train_ray_verl_std_kill_port_forward]
-kill ${PF_PID}
+[ -n "${PF_PID:-}" ] && kill "${PF_PID}" 2>/dev/null || true
 # [END hypercomputer_gpu_train_ray_verl_std_kill_port_forward]

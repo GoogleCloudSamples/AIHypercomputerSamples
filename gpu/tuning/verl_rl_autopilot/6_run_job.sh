@@ -16,6 +16,21 @@
 
 set -euo pipefail
 
+_aihc_require_env() {
+  local slug="$1"
+  local env_file="${HOME}/.config/aihypercomputer/${slug}.env"
+  if [ "${AIHC_ENV_OK:-}" != "1" ] && [ -f "${env_file}" ]; then
+    # shellcheck disable=SC1090
+    . "${env_file}"
+  fi
+  if [ "${AIHC_ENV_OK:-}" != "1" ]; then
+    printf 'Error: environment not initialized. Run Step 1 (Prepare your environment) first.\n' >&2
+    return 1
+  fi
+}
+
+_aihc_require_env "pt-cuj-008-autopilot"
+
 # [START hypercomputer_gpu_train_ray_verl_auto_create_env]
 if [ ! -d "env" ]; then
   echo "Creating local virtual environment for Ray client..."
@@ -27,41 +42,49 @@ fi
 source env/bin/activate
 pip3 install --upgrade pip
 pip3 install "ray[default]==2.47.0"
-# [END hypercomputer_gpu_train_ray_verl_auto_create_env]  
+# [END hypercomputer_gpu_train_ray_verl_auto_create_env]
 
 # 1. Modify runtime-env.yaml based on GPU type if needed
-# (e.g. if we are using H200, we need tuner_config_a3u.txtpb)
+# (e.g. if using H200, use nccl.a3u.conf instead of nccl.a4.conf)
 if [[ "${GPU_TYPE:-}" == *"h200"* ]]; then
-    echo "H200 GPU detected. Updating NCCL_TUNER_CONFIG_PATH in runtime-env.yaml..."
+    echo "H200 GPU detected. Updating NCCL_CONF_FILE in runtime-env.yaml..."
     # [START hypercomputer_gpu_train_ray_verl_auto_seth200]
-    sed -i 's|/usr/local/gib/configs/tuner_config_a4.txtpb|/usr/local/gib/configs/tuner_config_a3u.txtpb|g' runtime-env.yaml
+    sed -i 's|/usr/local/gib/configs/nccl.a4.conf|/usr/local/gib/configs/nccl.a3u.conf|g' runtime-env.yaml
     # [END hypercomputer_gpu_train_ray_verl_auto_seth200]
 fi
 
 # 2. Port forwarding setup
 # [START hypercomputer_gpu_train_ray_verl_auto_get_svc]
-SVC_NAME="$(kubectl get svc -l "ray.io/node-type=head" -o jsonpath='{..metadata.name}')"
-echo "Ray head service name: ${SVC_NAME}"
+{ [ "${AIHC_ENV_OK:-}" = "1" ] || . "${HOME}/.config/aihypercomputer/pt-cuj-008-autopilot.env"; } && \
+  _aihc_require_env "pt-cuj-008-autopilot" && \
+  SVC_NAME="$(kubectl get svc -n "${NAMESPACE}" -l "ray.io/cluster=b200-ray-cluster-dranet,ray.io/node-type=head" -o jsonpath='{.items[0].metadata.name}')" && \
+  echo "Ray head service name: ${SVC_NAME}"
 # [END hypercomputer_gpu_train_ray_verl_auto_get_svc]
 
 if [ -z "${SVC_NAME}" ]; then
-    echo "No service found for label ray.io/node-type=head"
-    kubectl get svc -n "${NAMESPACE}"
+    echo "No service found for cluster b200-ray-cluster-dranet and label ray.io/node-type=head" >&2
+    kubectl get svc -n "${NAMESPACE}" >&2
     exit 1
 fi
 
-# Start port forwarding in background with auto-restart
+# Start port forwarding in background with auto-restart (bound to loopback only)
 # [START hypercomputer_gpu_train_ray_verl_auto_ray_port_fwd]
-echo "Starting auto-restarting port-forwarding to ${SVC_NAME} on port 8265..."
-run_port_forward() {
-    while true; do
-        kubectl port-forward --address 0.0.0.0 svc/"${SVC_NAME}" 8265:8265 -n "${NAMESPACE}" >/dev/null 2>&1 || true
-        sleep 1
-    done
+echo "Waiting for Ray head Pod to be Ready before starting port-forwarding..."
+kubectl wait --for=condition=ready pod \
+  -l "ray.io/cluster=b200-ray-cluster-dranet,ray.io/node-type=head" \
+  -n "${NAMESPACE}" --timeout=300s && {
+  echo "Starting auto-restarting port-forwarding to ${SVC_NAME} on 127.0.0.1:8265..."
+  run_port_forward() {
+      while true; do
+          kubectl port-forward --address 127.0.0.1 svc/"${SVC_NAME}" 8265:8265 -n "${NAMESPACE}" >/dev/null || \
+            echo "Warning: port-forward exited; retrying in 1s..." >&2
+          sleep 1
+      done
+  }
+  run_port_forward &
+  PF_LOOP_PID=$!
+  export RAY_ADDRESS="http://localhost:8265"
 }
-run_port_forward &
-PF_LOOP_PID=$!
-export RAY_ADDRESS="http://localhost:8265"
 # [END hypercomputer_gpu_train_ray_verl_auto_ray_port_fwd]
 
 # Ensure we kill port forwarding on exit without overwriting exit status
@@ -83,7 +106,7 @@ while ! (exec 3<>/dev/tcp/127.0.0.1/8265) 2>/dev/null; do
     sleep 1
     TIMEOUT=$((TIMEOUT - 1))
     if [ $TIMEOUT -eq 0 ]; then
-        echo "Error: Port forwarding failed to start in time."
+        echo "Error: Port forwarding failed to start in time." >&2
         exit 1
     fi
 done
@@ -92,6 +115,8 @@ echo "Port 8265 is open. Port-forwarding is ready."
 # 3. Submit the job
 echo "Submitting Ray job (async)..."
 # [START hypercomputer_gpu_train_ray_verl_auto_job_submit]
+RUN_ID="${RUN_ID:-run-$(date +%Y%m%d-%H%M%S)}"
+echo "Checkpoints for this run will be saved to /data/verl/checkpoints/${RUN_ID}"
 SUBMIT_OUT=$(ray job submit \
   --address "http://localhost:8265" \
   --no-wait \
@@ -122,7 +147,7 @@ SUBMIT_OUT=$(ray job submit \
       trainer.save_freq=10 \
       trainer.test_freq=10 \
       trainer.total_training_steps=10 \
-      trainer.default_local_dir=/data/verl/checkpoints \
+      trainer.default_local_dir=/data/verl/checkpoints/${RUN_ID} \
       algorithm.adv_estimator=grpo \
       actor_rollout_ref.rollout.n=8 \
       actor_rollout_ref.actor.use_torch_compile=False \
@@ -135,8 +160,8 @@ JOB_ID=$(echo "${SUBMIT_OUT}" | grep "submitted successfully" | awk -F"'" '{prin
 # [END hypercomputer_gpu_train_ray_verl_auto_job_submit]
 
 if [ -z "${JOB_ID}" ]; then
-    echo "Error: Failed to extract Job ID from submission output."
-    echo "Output was: ${SUBMIT_OUT}"
+    echo "Error: Failed to extract Job ID from submission output." >&2
+    echo "Output was: ${SUBMIT_OUT}" >&2
     exit 1
 fi
 echo "Job submitted successfully. Job ID: ${JOB_ID}"
@@ -153,12 +178,12 @@ try:
 except Exception:
     pass
 " 2>/dev/null || true)
-    
+
     if [ -z "$STATUS" ]; then
         echo "Unable to get job status. Retrying..."
         ((FAIL_COUNT++))
         if [ "$FAIL_COUNT" -ge 12 ]; then
-            echo "Error: Repeatedly failed to get job status. Exiting."
+            echo "Error: Repeatedly failed to get job status. Exiting." >&2
             exit 1
         fi
         sleep 5
@@ -170,15 +195,15 @@ except Exception:
         echo "Job finished with status: ${STATUS}"
         ray job logs "${JOB_ID}" --address "http://localhost:8265" || true
         if [[ "$STATUS" == "FAILED" || "$STATUS" == "STOPPED" ]]; then
-            echo "Job execution failed with status: ${STATUS}"
+            echo "Job execution failed with status: ${STATUS}" >&2
             exit 1
         fi
         echo "Job execution completed successfully."
         exit 0
     fi
-    
+
     echo "Streaming logs (will restart if connection is lost)..."
     ray job logs "${JOB_ID}" --address "http://localhost:8265" --follow || true
-    
+
     sleep 5
 done

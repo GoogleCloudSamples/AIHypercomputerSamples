@@ -19,6 +19,7 @@ metadata:
   name: data-prep-job
   namespace: ${NAMESPACE}
 spec:
+  backoffLimit: 0
   template:
     metadata:
       annotations:
@@ -28,13 +29,13 @@ spec:
         gke-gcsfuse/ephemeral-storage-limit: "50Gi"
     spec:
       serviceAccountName: ${KSA_NAME}
-      restartPolicy: OnFailure
+      restartPolicy: Never
       nodeSelector:
         cloud.google.com/compute-class: Performance
         cloud.google.com/machine-family: c3
       containers:
       - name: prep-data
-        image: verlai/verl:vllm011.latest
+        image: verlai/verl:vllm011.dev7@sha256:3ce56ff018516b28ab9c4f4fc09d3aa67589074495ace75e2674b720aa4d0e5d
         resources:
           requests:
             cpu: "8"
@@ -58,27 +59,27 @@ spec:
         args:
         - |
           set -euo pipefail
-          
+
           # Clone verl to GCS (for worker pods)
           if [ ! -d "/data/verl" ]; then
             echo "Cloning verl to GCS..."
             git clone --depth 1 --branch v0.6.1 https://github.com/volcengine/verl.git /data/verl
-            
+
             echo "Installing verl on GCS to generate metadata..."
             pip3 install --no-deps -e /data/verl
           else
             echo "verl already exists in /data/verl"
           fi
-          
+
           # Clone verl locally for fast installation
           echo "Cloning verl locally..."
           git clone --depth 1 --branch v0.6.1 https://github.com/volcengine/verl.git /tmp/verl
-          
+
           # Install verl package from local clone
           echo "Installing verl package..."
           pip3 install --no-cache-dir --no-deps /tmp/verl
           rm -rf /tmp/verl
-          
+
           # Preprocess GSM8K
           if [ ! -d "/data/gsm8k" ]; then
             echo "Preprocessing GSM8K..."
@@ -86,7 +87,7 @@ spec:
           else
             echo "GSM8K data already exists in /data/gsm8k"
           fi
-          
+
           # Download model sequentially to support GCS FUSE direct streaming writes
           if [ ! -d "/data/Qwen2.5-32B-Instruct" ]; then
             echo "Downloading Qwen2.5-32B-Instruct..."
@@ -94,7 +95,7 @@ spec:
           else
             echo "Model Qwen2.5-32B-Instruct already exists in /data/Qwen2.5-32B-Instruct"
           fi
-          
+
           echo "Data preparation complete!"
         volumeMounts:
         - name: training-bucket-vol

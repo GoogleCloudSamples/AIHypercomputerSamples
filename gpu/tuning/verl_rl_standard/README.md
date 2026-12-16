@@ -25,12 +25,12 @@ For the complete step-by-step tutorial of how to use this sample, see the offici
 Before you run this sample, ensure you have the following:
 
 * A Google Cloud project with billing enabled. Running this sample provisions billable Google Cloud resources including:
-  - GKE cluster, GPU VMs (`a4-highgpu-8g` or `a3-ultragpu-8g`), and CPU VMs (`c2-standard-16`)
+  - GKE cluster, GPU VMs (`a4-highgpu-8g` or `a3-ultragpu-8g`), and CPU VMs (for example, `n2-standard-16`, `n4-highmem-16`, or `n2d-highmem-16`)
   - VPC network, Cloud NAT, and IP addresses
   - Persistent disks and Cloud Storage buckets
   
   You are billed for these resources for the time that they are running. To avoid incurring charges, delete the resources when you have finished running the sample.
-* Quota and an active Compute Engine reservation (`RESERVATION`) for 2 `a4-highgpu-8g` VMs (16 NVIDIA B200 GPUs across 2 nodes) or 2 `a3-ultragpu-8g` VMs (16 NVIDIA H200 GPUs across 2 nodes) and `c2-standard-16` CPU VMs in your chosen region.
+* Quota and an active Compute Engine reservation (`RESERVATION`) for 2 `a4-highgpu-8g` VMs (16 NVIDIA B200 GPUs across 2 nodes) or 2 `a3-ultragpu-8g` VMs (16 NVIDIA H200 GPUs across 2 nodes) and 16-vCPU system VMs (for example, `n2-standard-16`, `n4-highmem-16`, or `n2d-highmem-16`) in your chosen region.
 * A valid Hugging Face token (`HF_TOKEN`) with access to the `Qwen/Qwen2.5-32B-Instruct` model.
 * The `gcloud`, `kubectl`, `envsubst`, and `python3` (with `venv` and `pip3` to install `ray[default]`) CLI tools installed.
 * Identity and Access Management (IAM) permissions to create VPC networks and firewall rules, GKE clusters and node pools, Cloud Storage buckets, and Workload Identity IAM policy bindings (`roles/storage.objectAdmin`).

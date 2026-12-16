@@ -16,29 +16,44 @@
 
 set -euo pipefail
 
+_aihc_require_env() {
+  local slug="$1"
+  local env_file="${HOME}/.config/aihypercomputer/${slug}.env"
+  if [ "${AIHC_ENV_OK:-}" != "1" ] && [ -f "${env_file}" ]; then
+    # shellcheck disable=SC1090
+    . "${env_file}"
+  fi
+  if [ "${AIHC_ENV_OK:-}" != "1" ]; then
+    printf 'Error: environment not initialized. Run Step 1 (Prepare your environment) first.\n' >&2
+    return 1
+  fi
+}
+
+_aihc_require_env "pt-cuj-008-standard"
+
 # Create GKE Standard Cluster
-if ! gcloud container clusters describe ${CLUSTER_NAME} --location=${CONTROL_PLANE_REGION} --project=${PROJECT_ID} >/dev/null 2>&1; then
+if ! gcloud container clusters describe "${CLUSTER_NAME}" --location="${CONTROL_PLANE_REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
   echo "Creating GKE Standard cluster ${CLUSTER_NAME}..."
 
-  if [[ "${CPU_MACHINE_TYPE:-YOUR_CPU_MACHINE_TYPE}" == "YOUR_CPU_MACHINE_TYPE" ]]; then
+  if [ -z "${CPU_MACHINE_TYPE:-}" ] || [[ "${CPU_MACHINE_TYPE}" == YOUR_* ]]; then
     CPU_MACHINE_TYPE="n2-standard-16"
   fi
 
   # [START hypercomputer_gpu_train_ray_verl_std_create_cluster]
-  gcloud container clusters create ${CLUSTER_NAME} \
-      --location=${CONTROL_PLANE_REGION} \
-      --node-locations=${NODE_ZONE} \
+  gcloud container clusters create "${CLUSTER_NAME}" \
+      --location="${CONTROL_PLANE_REGION}" \
+      --node-locations="${NODE_ZONE}" \
       --enable-dataplane-v2 \
-      --workload-pool=${PROJECT_ID}.svc.id.goog \
+      --workload-pool="${PROJECT_ID}.svc.id.goog" \
       --enable-ip-alias \
       --enable-multi-networking \
       --addons=RayOperator,GcsFuseCsiDriver \
-      --machine-type=${CPU_MACHINE_TYPE} \
+      --machine-type="${CPU_MACHINE_TYPE}" \
       --num-nodes=1 \
       --min-nodes=1 \
       --max-nodes=5 \
       --enable-autoscaling \
-      --project=${PROJECT_ID}
+      --project="${PROJECT_ID}"
   # [END hypercomputer_gpu_train_ray_verl_std_create_cluster]
 else
   echo "Cluster ${CLUSTER_NAME} already exists."
@@ -47,16 +62,18 @@ fi
 # Get credentials
 echo "Getting credentials for cluster ${CLUSTER_NAME}..."
 # [START hypercomputer_gpu_train_ray_verl_std_get_creds]
-gcloud container clusters get-credentials ${CLUSTER_NAME} \
-    --location=${CONTROL_PLANE_REGION} \
-    --project=${PROJECT_ID}
+{ [ "${AIHC_ENV_OK:-}" = "1" ] || . "${HOME}/.config/aihypercomputer/pt-cuj-008-standard.env"; } && \
+  _aihc_require_env "pt-cuj-008-standard" && \
+  gcloud container clusters get-credentials "${CLUSTER_NAME}" \
+    --location="${CONTROL_PLANE_REGION}" \
+    --project="${PROJECT_ID}"
 # [END hypercomputer_gpu_train_ray_verl_std_get_creds]
 
 # Create GPU Node Pool
-if ! gcloud container node-pools describe gpu-pool --cluster=${CLUSTER_NAME} --location=${CONTROL_PLANE_REGION} --project=${PROJECT_ID} >/dev/null 2>&1; then
+if ! gcloud container node-pools describe gpu-pool --cluster="${CLUSTER_NAME}" --location="${CONTROL_PLANE_REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
   echo "Creating GPU node pool gpu-pool..."
 
-  if [[ "${NODEPOOL_TIMEOUT:-YOUR_NODEPOOL_TIMEOUT}" == "YOUR_NODEPOOL_TIMEOUT" ]]; then
+  if [ -z "${NODEPOOL_TIMEOUT:-}" ] || [[ "${NODEPOOL_TIMEOUT}" == YOUR_* ]]; then
     NODEPOOL_TIMEOUT="3600"
   fi
 
@@ -101,7 +118,7 @@ if ! gcloud container node-pools describe gpu-pool --cluster=${CLUSTER_NAME} --l
           sleep 15
         done
       '; then
-        echo "Error: Nodepool creation timed out after ${NODEPOOL_TIMEOUT} seconds."
+        echo "Error: Nodepool creation timed out after ${NODEPOOL_TIMEOUT} seconds." >&2
         gcloud container operations describe "${OPERATION_ID}" \
             --location="${CONTROL_PLANE_REGION}" \
             --project="${PROJECT_ID}" || true
@@ -111,17 +128,17 @@ if ! gcloud container node-pools describe gpu-pool --cluster=${CLUSTER_NAME} --l
   fi
 
   if [[ "$(gcloud container node-pools describe gpu-pool --cluster="${CLUSTER_NAME}" --location="${CONTROL_PLANE_REGION}" --project="${PROJECT_ID}" --format="value(status)" 2>/dev/null)" != "RUNNING" ]]; then
-    echo "Error: gpu-pool failed to reach RUNNING state."
+    echo "Error: gpu-pool failed to reach RUNNING state." >&2
     exit 1
   fi
 else
   echo "Node pool gpu-pool already exists."
 fi
 
-# Install NCCL RDMA installer
+# Install NCCL RDMA installer (pinned commit SHA)
 echo "Installing NCCL RDMA installer..."
 # [START hypercomputer_gpu_train_ray_verl_std_install_nccl]
-kubectl apply -f https://raw.githubusercontent.com/GoogleCloudPlatform/container-engine-accelerators/refs/heads/master/gpudirect-rdma/nccl-rdma-installer.yaml
+kubectl apply -f https://raw.githubusercontent.com/GoogleCloudPlatform/container-engine-accelerators/64024ef6ff9a132ce40167e026fd820ac6ad243d/gpudirect-rdma/nccl-rdma-installer.yaml
 # [END hypercomputer_gpu_train_ray_verl_std_install_nccl]
 
 echo "Cluster setup complete."

@@ -29,12 +29,11 @@ spec:
       spec:
         serviceAccountName: ${KSA_NAME}
         nodeSelector:
-          cloud.google.com/gke-spot: "true"
           cloud.google.com/machine-family: "c2"
           cloud.google.com/compute-class: Performance
         containers:
         - name: ray-head
-          image: verlai/verl:vllm011.latest 
+          image: verlai/verl:vllm011.dev7@sha256:3ce56ff018516b28ab9c4f4fc09d3aa67589074495ace75e2674b720aa4d0e5d
           ports:
             - containerPort: 6379
               name: gcs-server
@@ -68,7 +67,7 @@ spec:
     maxReplicas: 2
     groupName: gpu-group
     rayStartParams:
-      num-cpus: "220"
+      num-cpus: "180"
     template:
       metadata:
         annotations:
@@ -79,15 +78,16 @@ spec:
             resourceClaimTemplateName: all-mrdma
         initContainers:
         - name: verl-setup
-          image: verlai/verl:vllm011.latest
+          image: verlai/verl:vllm011.dev7@sha256:3ce56ff018516b28ab9c4f4fc09d3aa67589074495ace75e2674b720aa4d0e5d
           command: ["/bin/bash", "-c"]
           args:
             - |
+              set -euo pipefail
               echo "Installing GIB plugins..."
-              curl -s https://packages.cloud.google.com/apt/doc/apt-key.gpg | gpg --dearmor -o /etc/apt/trusted.gpg.d/cloud.google.gpg
+              curl -fsSL https://packages.cloud.google.com/apt/doc/apt-key.gpg | gpg --dearmor -o /etc/apt/trusted.gpg.d/cloud.google.gpg
               echo 'deb https://packages.cloud.google.com/apt gpudirect-gib-apt main' | tee /etc/apt/sources.list.d/nccl-gib.list
-              apt-get update && apt-get install -y nccl-gib-plugins
-              
+              apt-get update && apt-get install -y --no-install-recommends nccl-gib-plugins=1.1.4-1
+
               echo "Local install skipped (handled by data prep)"
           volumeMounts:
           - name: training-bucket-vol
@@ -103,7 +103,7 @@ spec:
             effect: "NoSchedule"
         containers:
         - name: ray-worker
-          image: verlai/verl:vllm011.latest
+          image: verlai/verl:vllm011.dev7@sha256:3ce56ff018516b28ab9c4f4fc09d3aa67589074495ace75e2674b720aa4d0e5d
           env:
            - name: LD_LIBRARY_PATH
              value: /usr/local/nvidia/lib64:/usr/local/gib/lib64
@@ -136,11 +136,10 @@ spec:
         - name: shared-memory
           emptyDir:
             medium: "Memory"
-            sizeLimit: 250Gi 
+            sizeLimit: 250Gi
         - name: ray-tmp-storage
           emptyDir: {}
         - name: training-bucket-vol
           persistentVolumeClaim:
             claimName: training-bucket-pvc
 # [END hypercomputer_gpu_train_ray_verl_auto_ray_cluster]
-

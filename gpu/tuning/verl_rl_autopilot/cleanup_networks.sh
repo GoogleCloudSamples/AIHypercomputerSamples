@@ -19,41 +19,35 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "${SCRIPT_DIR}"
 
-if [ -f "0_env.sh" ]; then
-  source 0_env.sh 2>/dev/null || true
+# Reload persisted non-secret environment only when required variables are not already exported
+# (never load the repo's placeholder 0_env.sh template, which overwrites exported variables).
+ENV_FILE="${HOME}/.config/aihypercomputer/pt-cuj-008-autopilot.env"
+if [ -z "${CLUSTER_NAME:-}" ] || [ -z "${CONTROL_PLANE_REGION:-}" ] || [ -z "${PROJECT_ID:-}" ]; then
+    if [ -f "${ENV_FILE}" ]; then
+        # shellcheck disable=SC1090
+        . "${ENV_FILE}"
+    fi
 fi
 
-# Save user defined values from environment
-USER_CLUSTER_NAME="${CLUSTER_NAME:-}"
-USER_REGION="${CONTROL_PLANE_REGION:-}"
+export PROJECT_ID="${PROJECT_ID:-$(gcloud config get project 2>/dev/null || true)}"
 
-# Restore user defined values if they were set (overriding defaults)
-if [ -n "${USER_CLUSTER_NAME}" ]; then
-    CLUSTER_NAME="${USER_CLUSTER_NAME}"
-fi
-if [ -n "${USER_REGION}" ]; then
-    CONTROL_PLANE_REGION="${USER_REGION}"
-fi
-
-# Ensure CLUSTER_NAME is set
-if [ -z "${CLUSTER_NAME:-}" ]; then
-    echo "Error: CLUSTER_NAME is not set. Please set it as an env var or in 0_env.sh"
-    exit 1
-fi
-
-# Ensure CONTROL_PLANE_REGION is set
-if [ -z "${CONTROL_PLANE_REGION:-}" ]; then
-    echo "Error: CONTROL_PLANE_REGION is not set. Please set it as an env var or in 0_env.sh"
-    exit 1
-fi
+for _var in PROJECT_ID CLUSTER_NAME CONTROL_PLANE_REGION; do
+    _val="$(printenv "${_var}" 2>/dev/null || true)"
+    case "${_val}" in
+        ""|YOUR_*)
+            echo "Error: ${_var} is empty or still uses an unreplaced placeholder. Run Step 1 first." >&2
+            exit 1
+            ;;
+    esac
+done
 
 echo "=== Starting Network Cleanup for Cluster: ${CLUSTER_NAME} in ${CONTROL_PLANE_REGION} ==="
 
 # 1. Get Cluster Hash (scoped strictly to this cluster to protect concurrent clusters)
 if [ -z "${HASH:-}" ]; then
     echo "Retrieving cluster hash for ${CLUSTER_NAME}..."
-    if POD_RANGE=$(gcloud container clusters describe "${CLUSTER_NAME}" --location="${CONTROL_PLANE_REGION}" --format="value(ipAllocationPolicy.clusterSecondaryRangeName)" 2>/dev/null); then
-        HASH=${POD_RANGE##*-}
+    if POD_RANGE=$(gcloud container clusters describe "${CLUSTER_NAME}" --location="${CONTROL_PLANE_REGION}" --project="${PROJECT_ID}" --format="value(ipAllocationPolicy.clusterSecondaryRangeName)" 2>/dev/null); then
+        HASH="${POD_RANGE##*-}"
         echo "Found cluster hash: ${HASH}"
     else
         echo "Warning: Cluster ${CLUSTER_NAME} is not found or already deleted, and HASH is not provided."
@@ -70,10 +64,15 @@ else
     echo "Using provided cluster hash: ${HASH}"
 fi
 
-# 2. Find Networks specifically matching this cluster hash
+# Validate hash format to prevent overly broad regex matching
+if ! [[ "${HASH}" =~ ^[a-z0-9]{6,}$ ]]; then
+    echo "Error: Invalid cluster hash '${HASH}'. Refusing to match networks broadly." >&2
+    exit 1
+fi
+
+# 2. Find Networks specifically matching this cluster hash (anchored regex)
 echo "Finding networks with hash ${HASH}..."
-# Using --format="value(name)" to get a space-separated list
-NETWORKS=$(gcloud compute networks list --filter="name:gke-anp-${HASH}" --format="value(name)")
+NETWORKS=$(gcloud compute networks list --project="${PROJECT_ID}" --filter="name~^gke-anp-${HASH}(-|$)" --format="value(name)")
 
 if [ -z "${NETWORKS}" ]; then
     echo "No networks found for hash ${HASH}. Clean up might be already complete."
@@ -83,26 +82,28 @@ fi
 echo "Found cluster-specific networks:"
 echo "${NETWORKS}"
 
-# 3. Find and Delete Firewall Rules matching this cluster hash
+# 3. Find and Delete Firewall Rules matching this cluster hash or its exact networks
 echo "Checking for firewall rules matching hash ${HASH}..."
-FIREWALLS=$(gcloud compute firewall-rules list --filter="name:gke-anp-${HASH}" --format="value(name)")
+FIREWALLS=$(gcloud compute firewall-rules list --project="${PROJECT_ID}" --filter="name~^gke-anp-${HASH}(-|$)" --format="value(name)")
 if [ -n "${FIREWALLS}" ]; then
     echo "Deleting firewall rules..."
-    gcloud compute firewall-rules delete ${FIREWALLS} --quiet || true
+    for FW in ${FIREWALLS}; do
+        gcloud compute firewall-rules delete "${FW}" --project="${PROJECT_ID}" --quiet || true
+    done
 else
     echo "No firewall rules found."
 fi
 
-# 4. Find and Delete Subnets matching this cluster hash (with retries for NIC detachment)
+# 4. Find and Delete Subnets belonging to each exact network (with retries for NIC detachment)
 echo "Checking for subnetworks in region ${CONTROL_PLANE_REGION}..."
 for NET in ${NETWORKS}; do
-    SUBNETS=$(gcloud compute networks subnets list --regions="${CONTROL_PLANE_REGION}" --filter="network:${NET}" --format="value(name)" 2>/dev/null || true)
+    SUBNETS=$(gcloud compute networks subnets list --project="${PROJECT_ID}" --regions="${CONTROL_PLANE_REGION}" --filter="network~/${NET}$" --format="value(name)" 2>/dev/null || true)
     if [ -n "${SUBNETS}" ]; then
         echo "Deleting subnetworks for ${NET} in ${CONTROL_PLANE_REGION}:"
         echo "${SUBNETS}"
         for SUB in ${SUBNETS}; do
-            for retry in {1..5}; do
-                if gcloud compute networks subnets delete "${SUB}" --region="${CONTROL_PLANE_REGION}" --quiet 2>/dev/null; then
+            for retry in 1 2 3 4 5; do
+                if gcloud compute networks subnets delete "${SUB}" --region="${CONTROL_PLANE_REGION}" --project="${PROJECT_ID}" --quiet 2>/dev/null; then
                     break
                 fi
                 echo "Subnet ${SUB} busy (waiting for NIC detach), retrying in 5s (attempt ${retry}/5)..."
@@ -118,8 +119,8 @@ done
 echo "Deleting networks for hash ${HASH}..."
 for NET in ${NETWORKS}; do
     echo "Deleting network ${NET}..."
-    for retry in {1..5}; do
-        if gcloud compute networks delete "${NET}" --quiet 2>/dev/null; then
+    for retry in 1 2 3 4 5; do
+        if gcloud compute networks delete "${NET}" --project="${PROJECT_ID}" --quiet 2>/dev/null; then
             break
         fi
         echo "Network ${NET} busy, retrying in 5s (attempt ${retry}/5)..."
