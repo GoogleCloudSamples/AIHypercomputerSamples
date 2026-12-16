@@ -29,7 +29,7 @@ _aihc_require_env() {
   fi
 }
 
-_aihc_require_env "pt-cuj-008-autopilot"
+_aihc_require_env "verl-rl-autopilot"
 
 # Create GCS Bucket if it doesn't exist
 # [START hypercomputer_gpu_train_ray_verl_auto_create_bucket]

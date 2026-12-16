@@ -166,7 +166,7 @@ _aihc_init_env() {
   printf 'Environment validated and saved to %s (secrets excluded).\n' "${env_file}"
 }
 
-_aihc_init_env "pt-cuj-008-standard" 40 "CLUSTER_NAME" \
+_aihc_init_env "verl-rl-standard" 40 "CLUSTER_NAME" \
   PROJECT_ID CONTROL_PLANE_REGION NODE_ZONE CLUSTER_NAME KSA_NAME GS_BUCKET \
   NAMESPACE GPU_TYPE MACHINE_TYPE CPU_MACHINE_TYPE RESERVATION \
   GVNIC_NETWORK_PREFIX RDMA_NETWORK_PREFIX HF_TOKEN

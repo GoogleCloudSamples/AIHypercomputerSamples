@@ -153,7 +153,7 @@ _aihc_init_env() {
   printf 'Environment validated and saved to %s (secrets excluded).\n' "${env_file}"
 }
 
-_aihc_init_env "pt-cuj-008-autopilot" 40 "CLUSTER_NAME" \
+_aihc_init_env "verl-rl-autopilot" 40 "CLUSTER_NAME" \
   PROJECT_ID CONTROL_PLANE_REGION CLUSTER_NAME KSA_NAME GS_BUCKET \
   NAMESPACE GPU_TYPE MACHINE_TYPE RESERVATION HF_TOKEN
 # [END hypercomputer_gpu_train_ray_verl_auto_env]

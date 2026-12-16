@@ -29,7 +29,7 @@ _aihc_require_env() {
   fi
 }
 
-_aihc_require_env "pt-cuj-008-standard"
+_aihc_require_env "verl-rl-standard"
 
 echo "Applying network mappings..."
 # [START hypercomputer_gpu_train_ray_verl_std_apply_network_mappings]

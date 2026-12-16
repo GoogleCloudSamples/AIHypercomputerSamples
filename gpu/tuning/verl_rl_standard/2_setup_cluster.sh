@@ -29,7 +29,7 @@ _aihc_require_env() {
   fi
 }
 
-_aihc_require_env "pt-cuj-008-standard"
+_aihc_require_env "verl-rl-standard"
 
 # Create GKE Standard Cluster
 if ! gcloud container clusters describe "${CLUSTER_NAME}" --location="${CONTROL_PLANE_REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
@@ -62,8 +62,8 @@ fi
 # Get credentials
 echo "Getting credentials for cluster ${CLUSTER_NAME}..."
 # [START hypercomputer_gpu_train_ray_verl_std_get_creds]
-{ [ "${AIHC_ENV_OK:-}" = "1" ] || . "${HOME}/.config/aihypercomputer/pt-cuj-008-standard.env"; } && \
-  _aihc_require_env "pt-cuj-008-standard" && \
+{ [ "${AIHC_ENV_OK:-}" = "1" ] || . "${HOME}/.config/aihypercomputer/verl-rl-standard.env"; } && \
+  _aihc_require_env "verl-rl-standard" && \
   gcloud container clusters get-credentials "${CLUSTER_NAME}" \
     --location="${CONTROL_PLANE_REGION}" \
     --project="${PROJECT_ID}"

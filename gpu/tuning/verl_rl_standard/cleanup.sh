@@ -31,7 +31,7 @@ _aihc_require_env() {
 }
 
 if [ "${AIHC_SKIP_ENV_VALIDATE:-0}" != "1" ]; then
-  if ! _aihc_require_env "pt-cuj-008-standard"; then
+  if ! _aihc_require_env "verl-rl-standard"; then
     exit 1
   fi
   for _var in PROJECT_ID CONTROL_PLANE_REGION CLUSTER_NAME GS_BUCKET GVNIC_NETWORK_PREFIX RDMA_NETWORK_PREFIX; do
@@ -49,12 +49,12 @@ echo "=== Starting Cleanup ==="
 
 # 1. Delete Ray Cluster & Force remove finalizers if stuck
 echo "Deleting Ray Cluster (if exists)..."
-if gcloud container clusters describe "${CLUSTER_NAME}" --location="${CONTROL_PLANE_REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+if [ -n "${CLUSTER_NAME:-}" ] && [ -n "${CONTROL_PLANE_REGION:-}" ] && [ -n "${PROJECT_ID:-}" ] && gcloud container clusters describe "${CLUSTER_NAME}" --location="${CONTROL_PLANE_REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
   gcloud container clusters get-credentials "${CLUSTER_NAME}" --location="${CONTROL_PLANE_REGION}" --project="${PROJECT_ID}" --quiet || true
 
   # [START hypercomputer_gpu_train_ray_verl_std_delete_ray]
-  { [ "${AIHC_ENV_OK:-}" = "1" ] || . "${HOME}/.config/aihypercomputer/pt-cuj-008-standard.env"; } && \
-    _aihc_require_env "pt-cuj-008-standard" && \
+  { [ "${AIHC_ENV_OK:-}" = "1" ] || [ ! -f "${HOME}/.config/aihypercomputer/verl-rl-standard.env" ] || . "${HOME}/.config/aihypercomputer/verl-rl-standard.env"; } && \
+    _aihc_require_env "verl-rl-standard" && \
     kubectl delete raycluster b200-ray-cluster -n "${NAMESPACE:-default}" --timeout=30s --ignore-not-found=true
   # [END hypercomputer_gpu_train_ray_verl_std_delete_ray]
   [ $? -eq 0 ] || SCRIPT_CLEANUP_ERR=1
@@ -66,10 +66,10 @@ fi
 # 2. Delete GCS FUSE Storage, data-prep Job, Secret, and Service Account
 echo "Deleting GCS FUSE Storage..."
 if [ -f "gcsfuse-storage.yaml" ]; then
-  if gcloud container clusters describe "${CLUSTER_NAME}" --location="${CONTROL_PLANE_REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+  if [ -n "${CLUSTER_NAME:-}" ] && [ -n "${CONTROL_PLANE_REGION:-}" ] && [ -n "${PROJECT_ID:-}" ] && gcloud container clusters describe "${CLUSTER_NAME}" --location="${CONTROL_PLANE_REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
     # [START hypercomputer_gpu_train_ray_verl_std_delete_gcsfuse]
-    { [ "${AIHC_ENV_OK:-}" = "1" ] || . "${HOME}/.config/aihypercomputer/pt-cuj-008-standard.env"; } && \
-      _aihc_require_env "pt-cuj-008-standard" && {
+    { [ "${AIHC_ENV_OK:-}" = "1" ] || [ ! -f "${HOME}/.config/aihypercomputer/verl-rl-standard.env" ] || . "${HOME}/.config/aihypercomputer/verl-rl-standard.env"; } && \
+      _aihc_require_env "verl-rl-standard" && {
       _cleanup_err=0
       kubectl delete job data-prep-job -n "${NAMESPACE:-default}" --ignore-not-found=true || _cleanup_err=1
       envsubst '${GS_BUCKET}' < "gcsfuse-storage.yaml" | kubectl delete -n "${NAMESPACE:-default}" --timeout=30s -f - --ignore-not-found=true || _cleanup_err=1
@@ -85,11 +85,11 @@ if [ -f "gcsfuse-storage.yaml" ]; then
 fi
 
 # 3. Delete GCS Bucket
-echo "Deleting GCS Bucket gs://${GS_BUCKET}..."
-if gcloud storage buckets describe "gs://${GS_BUCKET}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+echo "Deleting GCS Bucket gs://${GS_BUCKET:-}..."
+if [ -n "${GS_BUCKET:-}" ] && [ -n "${PROJECT_ID:-}" ] && gcloud storage buckets describe "gs://${GS_BUCKET}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
   # [START hypercomputer_gpu_train_ray_verl_std_delete_bucket]
-  { [ "${AIHC_ENV_OK:-}" = "1" ] || . "${HOME}/.config/aihypercomputer/pt-cuj-008-standard.env"; } && \
-    _aihc_require_env "pt-cuj-008-standard" && {
+  { [ "${AIHC_ENV_OK:-}" = "1" ] || [ ! -f "${HOME}/.config/aihypercomputer/verl-rl-standard.env" ] || . "${HOME}/.config/aihypercomputer/verl-rl-standard.env"; } && \
+    _aihc_require_env "verl-rl-standard" && {
     gcloud storage rm -r "gs://${GS_BUCKET}" --project="${PROJECT_ID}" --quiet || {
       echo "First deletion attempt failed. Retrying in 5 seconds..."
       sleep 5
@@ -101,9 +101,9 @@ if gcloud storage buckets describe "gs://${GS_BUCKET}" --project="${PROJECT_ID}"
 fi
 
 # 4. Delete GKE Cluster and Wait for This Cluster's Managed Instance Groups to vanish
-echo "Deleting GKE Cluster ${CLUSTER_NAME}..."
+echo "Deleting GKE Cluster ${CLUSTER_NAME:-}..."
 CLUSTER_MIG_ENTRIES=""
-if gcloud container clusters describe "${CLUSTER_NAME}" --location="${CONTROL_PLANE_REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+if [ -n "${CLUSTER_NAME:-}" ] && [ -n "${CONTROL_PLANE_REGION:-}" ] && [ -n "${PROJECT_ID:-}" ] && gcloud container clusters describe "${CLUSTER_NAME}" --location="${CONTROL_PLANE_REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
   # Capture exact Managed Instance Group (zone, name) pairs belonging ONLY to this cluster
   # before cluster deletion, avoiding unsafe substring filters across unrelated clusters.
   CLUSTER_MIG_ENTRIES="$(gcloud container clusters describe "${CLUSTER_NAME}" \
@@ -117,8 +117,8 @@ if gcloud container clusters describe "${CLUSTER_NAME}" --location="${CONTROL_PL
     gcloud container operations wait "${op}" --location="${CONTROL_PLANE_REGION}" --project="${PROJECT_ID}" || true
   done
   # [START hypercomputer_gpu_train_ray_verl_std_delete_cluster]
-  { [ "${AIHC_ENV_OK:-}" = "1" ] || . "${HOME}/.config/aihypercomputer/pt-cuj-008-standard.env"; } && \
-    _aihc_require_env "pt-cuj-008-standard" && \
+  { [ "${AIHC_ENV_OK:-}" = "1" ] || [ ! -f "${HOME}/.config/aihypercomputer/verl-rl-standard.env" ] || . "${HOME}/.config/aihypercomputer/verl-rl-standard.env"; } && \
+    _aihc_require_env "verl-rl-standard" && \
     gcloud container clusters delete "${CLUSTER_NAME}" --location="${CONTROL_PLANE_REGION}" --project="${PROJECT_ID}" --quiet
   # [END hypercomputer_gpu_train_ray_verl_std_delete_cluster]
   [ $? -eq 0 ] || SCRIPT_CLEANUP_ERR=1
@@ -162,8 +162,8 @@ fi
 echo "Deleting VPC Networks and Subnets..."
 
 # [START hypercomputer_gpu_train_ray_verl_std_delete_networks]
-{ [ "${AIHC_ENV_OK:-}" = "1" ] || . "${HOME}/.config/aihypercomputer/pt-cuj-008-standard.env"; } && \
-  _aihc_require_env "pt-cuj-008-standard" && {
+{ [ "${AIHC_ENV_OK:-}" = "1" ] || [ ! -f "${HOME}/.config/aihypercomputer/verl-rl-standard.env" ] || . "${HOME}/.config/aihypercomputer/verl-rl-standard.env"; } && \
+  _aihc_require_env "verl-rl-standard" && {
   _net_cleanup_err=0
   # Safely delete firewall rules belonging ONLY to the exact target network
   delete_network_firewalls() {

@@ -35,7 +35,7 @@ _aihc_require_env() {
 # Load persisted non-secret environment if not already exported (never load
 # the repo's placeholder 0_env.sh template, which would overwrite user values).
 if [ "${AIHC_SKIP_ENV_VALIDATE:-0}" != "1" ]; then
-  if ! _aihc_require_env "pt-cuj-008-autopilot"; then
+  if ! _aihc_require_env "verl-rl-autopilot"; then
     exit 1
   fi
   for _var in PROJECT_ID CONTROL_PLANE_REGION CLUSTER_NAME GS_BUCKET; do
@@ -53,8 +53,8 @@ echo "=== Starting Cleanup ==="
 
 echo "Deleting Ray Cluster (if exists)..."
 # [START hypercomputer_gpu_train_ray_verl_auto_delete_ray]
-{ [ "${AIHC_ENV_OK:-}" = "1" ] || . "${HOME}/.config/aihypercomputer/pt-cuj-008-autopilot.env"; } && \
-  _aihc_require_env "pt-cuj-008-autopilot" && \
+{ [ "${AIHC_ENV_OK:-}" = "1" ] || [ ! -f "${HOME}/.config/aihypercomputer/verl-rl-autopilot.env" ] || . "${HOME}/.config/aihypercomputer/verl-rl-autopilot.env"; } && \
+  _aihc_require_env "verl-rl-autopilot" && \
   kubectl delete raycluster b200-ray-cluster-dranet -n "${NAMESPACE:-default}" --timeout=30s --ignore-not-found=true
 # [END hypercomputer_gpu_train_ray_verl_auto_delete_ray]
 [ $? -eq 0 ] || SCRIPT_CLEANUP_ERR=1
@@ -62,8 +62,8 @@ echo "Deleting Ray Cluster (if exists)..."
 echo "Deleting GCS FUSE Storage, data-prep Job, Secret, and Service Account..."
 if [ -f "gcsfuse-storage.yaml" ]; then
   # [START hypercomputer_gpu_train_ray_verl_auto_delete_gcsfuse]
-  { [ "${AIHC_ENV_OK:-}" = "1" ] || . "${HOME}/.config/aihypercomputer/pt-cuj-008-autopilot.env"; } && \
-    _aihc_require_env "pt-cuj-008-autopilot" && {
+  { [ "${AIHC_ENV_OK:-}" = "1" ] || [ ! -f "${HOME}/.config/aihypercomputer/verl-rl-autopilot.env" ] || . "${HOME}/.config/aihypercomputer/verl-rl-autopilot.env"; } && \
+    _aihc_require_env "verl-rl-autopilot" && {
     _cleanup_err=0
     kubectl delete job data-prep-job -n "${NAMESPACE:-default}" --ignore-not-found=true || _cleanup_err=1
     envsubst '${GS_BUCKET}' < "gcsfuse-storage.yaml" | kubectl delete -n "${NAMESPACE:-default}" --timeout=30s -f - --ignore-not-found=true || _cleanup_err=1
@@ -79,8 +79,8 @@ fi
 
 echo "Deleting DRANET resources..."
 # [START hypercomputer_gpu_train_ray_verl_auto_delete_dranet]
-{ [ "${AIHC_ENV_OK:-}" = "1" ] || . "${HOME}/.config/aihypercomputer/pt-cuj-008-autopilot.env"; } && \
-  _aihc_require_env "pt-cuj-008-autopilot" && {
+{ [ "${AIHC_ENV_OK:-}" = "1" ] || [ ! -f "${HOME}/.config/aihypercomputer/verl-rl-autopilot.env" ] || . "${HOME}/.config/aihypercomputer/verl-rl-autopilot.env"; } && \
+  _aihc_require_env "verl-rl-autopilot" && {
   _dranet_err=0
   kubectl delete -n "${NAMESPACE:-default}" -f "resourceclaim-dranet.yaml" --ignore-not-found=true || _dranet_err=1
   kubectl delete -f "computeclass-dranet.yaml" --ignore-not-found=true || _dranet_err=1
@@ -89,12 +89,12 @@ echo "Deleting DRANET resources..."
 # [END hypercomputer_gpu_train_ray_verl_auto_delete_dranet]
 [ $? -eq 0 ] || SCRIPT_CLEANUP_ERR=1
 
-echo "Deleting GCS Bucket gs://${GS_BUCKET}..."
+echo "Deleting GCS Bucket gs://${GS_BUCKET:-}..."
 if [ -n "${GS_BUCKET:-}" ]; then
   if _desc_err="$(gcloud storage buckets describe "gs://${GS_BUCKET}" --project="${PROJECT_ID:-$(gcloud config get project)}" 2>&1 >/dev/null)"; then
     # [START hypercomputer_gpu_train_ray_verl_auto_delete_bucket]
-    { [ "${AIHC_ENV_OK:-}" = "1" ] || . "${HOME}/.config/aihypercomputer/pt-cuj-008-autopilot.env"; } && \
-      _aihc_require_env "pt-cuj-008-autopilot" && {
+    { [ "${AIHC_ENV_OK:-}" = "1" ] || [ ! -f "${HOME}/.config/aihypercomputer/verl-rl-autopilot.env" ] || . "${HOME}/.config/aihypercomputer/verl-rl-autopilot.env"; } && \
+      _aihc_require_env "verl-rl-autopilot" && {
       gcloud storage rm -r "gs://${GS_BUCKET}" --project="${PROJECT_ID:-$(gcloud config get project)}" --quiet || {
         echo "First deletion attempt failed. Retrying in 5 seconds..."
         sleep 5
@@ -116,11 +116,11 @@ if [ -n "${GS_BUCKET:-}" ]; then
   fi
 fi
 
-echo "Deleting GKE Cluster ${CLUSTER_NAME}..."
-if [ -n "${CLUSTER_NAME:-}" ] && [ -n "${CONTROL_PLANE_REGION:-}" ]; then
+echo "Deleting GKE Cluster ${CLUSTER_NAME:-}..."
+if [ -n "${CLUSTER_NAME:-}" ] && [ -n "${CONTROL_PLANE_REGION:-}" ] && [ -n "${PROJECT_ID:-}" ]; then
   # [START hypercomputer_gpu_train_ray_verl_auto_delete_cluster]
-  { [ "${AIHC_ENV_OK:-}" = "1" ] || . "${HOME}/.config/aihypercomputer/pt-cuj-008-autopilot.env"; } && \
-    _aihc_require_env "pt-cuj-008-autopilot" && {
+  { [ "${AIHC_ENV_OK:-}" = "1" ] || [ ! -f "${HOME}/.config/aihypercomputer/verl-rl-autopilot.env" ] || . "${HOME}/.config/aihypercomputer/verl-rl-autopilot.env"; } && \
+    _aihc_require_env "verl-rl-autopilot" && {
     if _desc_err="$(gcloud container clusters describe "${CLUSTER_NAME}" --location="${CONTROL_PLANE_REGION}" --project="${PROJECT_ID}" 2>&1 >/dev/null)"; then
       POD_RANGE="$(gcloud container clusters describe "${CLUSTER_NAME}" --location="${CONTROL_PLANE_REGION}" --project="${PROJECT_ID}" --format="value(ipAllocationPolicy.clusterSecondaryRangeName)" 2>/dev/null || true)"
       if [ -n "${POD_RANGE}" ]; then
@@ -147,8 +147,8 @@ fi
 # Run network cleanup after GKE cluster is deleted (so subnets are not in use)
 if [ -f "${SCRIPT_DIR}/cleanup_networks.sh" ]; then
   # [START hypercomputer_gpu_train_ray_verl_auto_delete_networks]
-  { [ "${AIHC_ENV_OK:-}" = "1" ] || . "${HOME}/.config/aihypercomputer/pt-cuj-008-autopilot.env"; } && \
-    _aihc_require_env "pt-cuj-008-autopilot" && \
+  { [ "${AIHC_ENV_OK:-}" = "1" ] || [ ! -f "${HOME}/.config/aihypercomputer/verl-rl-autopilot.env" ] || . "${HOME}/.config/aihypercomputer/verl-rl-autopilot.env"; } && \
+    _aihc_require_env "verl-rl-autopilot" && \
     ./cleanup_networks.sh
   # [END hypercomputer_gpu_train_ray_verl_auto_delete_networks]
   [ $? -eq 0 ] || SCRIPT_CLEANUP_ERR=1

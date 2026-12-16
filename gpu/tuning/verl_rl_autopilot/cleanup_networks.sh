@@ -21,7 +21,7 @@ cd "${SCRIPT_DIR}"
 
 # Reload persisted non-secret environment only when required variables are not already exported
 # (never load the repo's placeholder 0_env.sh template, which overwrites exported variables).
-ENV_FILE="${HOME}/.config/aihypercomputer/pt-cuj-008-autopilot.env"
+ENV_FILE="${HOME}/.config/aihypercomputer/verl-rl-autopilot.env"
 if [ -z "${CLUSTER_NAME:-}" ] || [ -z "${CONTROL_PLANE_REGION:-}" ] || [ -z "${PROJECT_ID:-}" ]; then
     if [ -f "${ENV_FILE}" ]; then
         # shellcheck disable=SC1090
@@ -46,11 +46,20 @@ echo "=== Starting Network Cleanup for Cluster: ${CLUSTER_NAME} in ${CONTROL_PLA
 # 1. Get Cluster Hash (scoped strictly to this cluster to protect concurrent clusters)
 if [ -z "${HASH:-}" ]; then
     echo "Retrieving cluster hash for ${CLUSTER_NAME}..."
-    if POD_RANGE=$(gcloud container clusters describe "${CLUSTER_NAME}" --location="${CONTROL_PLANE_REGION}" --project="${PROJECT_ID}" --format="value(ipAllocationPolicy.clusterSecondaryRangeName)" 2>/dev/null); then
+    if _desc_err="$(gcloud container clusters describe "${CLUSTER_NAME}" --location="${CONTROL_PLANE_REGION}" --project="${PROJECT_ID}" 2>&1 >/dev/null)"; then
+        POD_RANGE="$(gcloud container clusters describe "${CLUSTER_NAME}" --location="${CONTROL_PLANE_REGION}" --project="${PROJECT_ID}" --format="value(ipAllocationPolicy.clusterSecondaryRangeName)")"
         HASH="${POD_RANGE##*-}"
         echo "Found cluster hash: ${HASH}"
     else
-        echo "Warning: Cluster ${CLUSTER_NAME} is not found or already deleted, and HASH is not provided."
+        case "${_desc_err}" in
+            *404*|*NOT_FOUND*|*"not found"*|*"Not found"*|*"does not exist"*)
+                echo "Warning: Cluster ${CLUSTER_NAME} is not found or already deleted, and HASH is not provided."
+                ;;
+            *)
+                printf 'Error checking cluster %s:\n%s\n' "${CLUSTER_NAME}" "${_desc_err}" >&2
+                exit 1
+                ;;
+        esac
         if [ -t 0 ]; then
             echo "If you know the cluster hash (e.g. 4dbafcbf), enter it now, or press Enter to skip:"
             read -r HASH || true

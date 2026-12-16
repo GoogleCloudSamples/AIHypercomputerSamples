@@ -29,7 +29,7 @@ _aihc_require_env() {
   fi
 }
 
-_aihc_require_env "pt-cuj-008-autopilot"
+_aihc_require_env "verl-rl-autopilot"
 
 if [[ "${CONTROL_PLANE_REGION:-}" == "europe-north1" ]]; then
   sed -i "s/machine-family: c3/machine-family: c2/g" data-prep-job.yaml

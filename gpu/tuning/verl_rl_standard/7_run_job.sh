@@ -29,7 +29,7 @@ _aihc_require_env() {
   fi
 }
 
-_aihc_require_env "pt-cuj-008-standard"
+_aihc_require_env "verl-rl-standard"
 
 # [START hypercomputer_gpu_train_ray_verl_std_create_env]
 # Use Python 3.11 or 3.12 (avoid Python 3.14) for compatibility with ray[default]==2.47.0.
@@ -53,8 +53,8 @@ fi
 # 2. Port forwarding setup
 # Standard RayCluster name is b200-ray-cluster (from ray-cluster-standard.yaml)
 # [START hypercomputer_gpu_train_ray_verl_std_get_svc]
-{ [ "${AIHC_ENV_OK:-}" = "1" ] || . "${HOME}/.config/aihypercomputer/pt-cuj-008-standard.env"; } && \
-  _aihc_require_env "pt-cuj-008-standard" && \
+{ [ "${AIHC_ENV_OK:-}" = "1" ] || . "${HOME}/.config/aihypercomputer/verl-rl-standard.env"; } && \
+  _aihc_require_env "verl-rl-standard" && \
   SVC_NAME="$(kubectl get svc -n "${NAMESPACE}" -l "ray.io/cluster=b200-ray-cluster,ray.io/node-type=head" -o jsonpath='{.items[0].metadata.name}')" && \
   { [ -n "${SVC_NAME}" ] || { printf 'Error: Ray head service not found in namespace %s. Verify the RayCluster is running first.\n' "${NAMESPACE}" >&2; false; }; } && \
   echo "Ray head service name: ${SVC_NAME}"

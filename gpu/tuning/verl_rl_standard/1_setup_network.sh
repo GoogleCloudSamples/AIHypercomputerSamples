@@ -68,8 +68,8 @@ _verl_std_preflight() {
   fi
   echo "Preflight checks passed (Hugging Face token and reservation verified)."
 }
-{ [ "${AIHC_ENV_OK:-}" = "1" ] || . "${HOME}/.config/aihypercomputer/pt-cuj-008-standard.env"; } && \
-  _aihc_require_env "pt-cuj-008-standard" && \
+{ [ "${AIHC_ENV_OK:-}" = "1" ] || . "${HOME}/.config/aihypercomputer/verl-rl-standard.env"; } && \
+  _aihc_require_env "verl-rl-standard" && \
   _verl_std_preflight
 # [END hypercomputer_gpu_train_ray_verl_std_preflight]
 
