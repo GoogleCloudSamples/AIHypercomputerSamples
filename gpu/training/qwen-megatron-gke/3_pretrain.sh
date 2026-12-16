@@ -25,17 +25,21 @@ type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
 }
 type _aihc_persist_vars >/dev/null 2>&1 || _aihc_persist_vars() {
   local _slug="$1"; shift
-  local _dir="${HOME}/.config/aihypercomputer" _file="${HOME}/.config/aihypercomputer/${_slug}.env"
-  [ -f "${_file}" ] || return 0
+  local _dir="${HOME}/.config/aihypercomputer" _file="${HOME}/.config/aihypercomputer/${_slug}.env" _created=0
+  if [ ! -f "${_file}" ]; then (umask 077 && mkdir -p "${_dir}") || return 1; _created=1; fi
   local _tmp _pat="" _v _val
   _tmp="$(umask 077 && mktemp "${_dir}/.${_slug}.env.XXXXXX")" || return 1
   for _v in "$@"; do _pat="${_pat:+${_pat}|}${_v}"; done
   {
-    if [ -n "${_pat}" ]; then grep -Ev "^export (${_pat})=" "${_file}" || true; else cat "${_file}"; fi
+    if [ "${_created}" -eq 0 ]; then
+      if [ -n "${_pat}" ]; then grep -Ev "^export (${_pat})=" "${_file}" || true; else cat "${_file}"; fi
+    else
+      printf 'export AIHC_ENV_OK=1\n'
+    fi
     for _v in "$@"; do
       case "${_v}" in HF_TOKEN|HUGGING_FACE_TOKEN|WANDB_API_KEY) continue ;; esac
       _val="$(printenv "${_v}" 2>/dev/null || true)"
-      [ -n "${_val}" ] && printf 'export %s=%q\n' "${_v}" "${_val}"
+      if [ -n "${_val}" ]; then printf 'export %s=%q\n' "${_v}" "${_val}"; fi
     done
   } > "${_tmp}" && mv -f "${_tmp}" "${_file}" || { rm -f "${_tmp}"; return 1; }
 }
@@ -78,7 +82,7 @@ _aihc_wait_jobset_ready() {
 }
 
 _aihc_submit_pretrain() {
-  _aihc_require_env "prt-cuj-005" || return 1
+  _aihc_require_env "qwen-megatron-gke" || return 1
   if [ -z "${TRAINING_PVC:-}" ]; then
     export TRAINING_PVC="$(kubectl get pvc -o jsonpath='{.items[?(@.spec.storageClassName=="gcsfusecsi-training")].metadata.name}')"
   fi
@@ -95,7 +99,7 @@ _aihc_submit_pretrain() {
   kubectl wait --for=delete pod -l jobset.sigs.k8s.io/jobset-name=qwen3-30b-a3b --timeout=300s || true
   export RUN_NAME="qwen3-30b-a3b-$(date -u +%Y%m%d-%H%M%S)"
   export TRAIN_ITERS=50
-  _aihc_persist_vars "prt-cuj-005" TRAINING_PVC CHECKPOINT_PVC RUN_NAME
+  _aihc_persist_vars "qwen-megatron-gke" TRAINING_PVC CHECKPOINT_PVC RUN_NAME
   printf 'Using RUN_NAME=%s (checkpoints saved to /checkpoint-data/%s)\n' "${RUN_NAME}" "${RUN_NAME}"
   envsubst '${TRAINING_PVC} ${CHECKPOINT_PVC} ${TRAIN_ITERS} ${RUN_NAME}' < qwen3-30b-a3b-pretrain-jobset.yaml | kubectl apply -f - || return 1
   _aihc_wait_jobset_ready "qwen3-30b-a3b" || return 1
@@ -164,30 +168,34 @@ type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
 }
 type _aihc_persist_vars >/dev/null 2>&1 || _aihc_persist_vars() {
   local _slug="$1"; shift
-  local _dir="${HOME}/.config/aihypercomputer" _file="${HOME}/.config/aihypercomputer/${_slug}.env"
-  [ -f "${_file}" ] || return 0
+  local _dir="${HOME}/.config/aihypercomputer" _file="${HOME}/.config/aihypercomputer/${_slug}.env" _created=0
+  if [ ! -f "${_file}" ]; then (umask 077 && mkdir -p "${_dir}") || return 1; _created=1; fi
   local _tmp _pat="" _v _val
   _tmp="$(umask 077 && mktemp "${_dir}/.${_slug}.env.XXXXXX")" || return 1
   for _v in "$@"; do _pat="${_pat:+${_pat}|}${_v}"; done
   {
-    if [ -n "${_pat}" ]; then grep -Ev "^export (${_pat})=" "${_file}" || true; else cat "${_file}"; fi
+    if [ "${_created}" -eq 0 ]; then
+      if [ -n "${_pat}" ]; then grep -Ev "^export (${_pat})=" "${_file}" || true; else cat "${_file}"; fi
+    else
+      printf 'export AIHC_ENV_OK=1\n'
+    fi
     for _v in "$@"; do
       case "${_v}" in HF_TOKEN|HUGGING_FACE_TOKEN|WANDB_API_KEY) continue ;; esac
       _val="$(printenv "${_v}" 2>/dev/null || true)"
-      [ -n "${_val}" ] && printf 'export %s=%q\n' "${_v}" "${_val}"
+      if [ -n "${_val}" ]; then printf 'export %s=%q\n' "${_v}" "${_val}"; fi
     done
   } > "${_tmp}" && mv -f "${_tmp}" "${_file}" || { rm -f "${_tmp}"; return 1; }
 }
 
 _aihc_verify_checkpoints() {
-  _aihc_require_env "prt-cuj-005" || return 1
+  _aihc_require_env "qwen-megatron-gke" || return 1
   export TRAINING_BUCKET="$(kubectl get pv -o jsonpath='{.items[?(@.spec.storageClassName=="gcsfusecsi-training")].spec.csi.volumeHandle}')"
   export CHECKPOINT_BUCKET="$(kubectl get pv -o jsonpath='{.items[?(@.spec.storageClassName=="gcsfusecsi-checkpointing")].spec.csi.volumeHandle}')"
   if [ -z "${TRAINING_BUCKET}" ] || [ -z "${CHECKPOINT_BUCKET}" ] || [ -z "${RUN_NAME:-}" ]; then
     printf 'Error: TRAINING_BUCKET, CHECKPOINT_BUCKET, or RUN_NAME is empty.\n' >&2
     return 1
   fi
-  _aihc_persist_vars "prt-cuj-005" TRAINING_BUCKET CHECKPOINT_BUCKET
+  _aihc_persist_vars "qwen-megatron-gke" TRAINING_BUCKET CHECKPOINT_BUCKET
   gcloud storage ls "gs://${TRAINING_BUCKET}/dataset/" || return 1
   gcloud storage ls "gs://${CHECKPOINT_BUCKET}/${RUN_NAME}/" || return 1
   gcloud storage ls "gs://${CHECKPOINT_BUCKET}/${RUN_NAME}/iter_0000025/" | sed -n '1,25p' || return 1

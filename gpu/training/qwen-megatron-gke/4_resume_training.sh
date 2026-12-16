@@ -84,7 +84,7 @@ _aihc_wait_jobset_complete() {
 }
 
 _aihc_resume_pretrain() {
-  _aihc_require_env "prt-cuj-005" || return 1
+  _aihc_require_env "qwen-megatron-gke" || return 1
   if [ -z "${TRAINING_PVC:-}" ]; then
     export TRAINING_PVC="$(kubectl get pvc -o jsonpath='{.items[?(@.spec.storageClassName=="gcsfusecsi-training")].metadata.name}')"
   fi

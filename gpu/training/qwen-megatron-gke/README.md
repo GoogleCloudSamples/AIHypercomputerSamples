@@ -45,7 +45,7 @@ Before you run this sample, ensure you have the following:
 
 To execute this sample, follow these steps:
 
-1. Open `0_env.sh`, replace the `YOUR_*` placeholders (`PROJECT_ID`, `REGION`, `ZONE`, `CLUSTER_NAME`, `BUCKET_NAME`, and `RESERVATION_NAME`), and source the script (this validates your variables, defaults `AUTHORIZED_CIDR` to your workstation's `/32` IPv4 address, and saves non-secret variables to `~/.config/aihypercomputer/prt-cuj-005.env`):
+1. Open `0_env.sh`, replace the `YOUR_*` placeholders (`PROJECT_ID`, `REGION`, `ZONE`, `CLUSTER_NAME`, `BUCKET_NAME`, and `RESERVATION_NAME`), and source the script (this validates your variables, defaults `AUTHORIZED_CIDR` to your workstation's `/32` IPv4 address, and saves non-secret variables to `~/.config/aihypercomputer/qwen-megatron-gke.env`):
 
    ```bash
    source 0_env.sh

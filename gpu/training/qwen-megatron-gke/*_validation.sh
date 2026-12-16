@@ -16,11 +16,11 @@
 
 set -euo pipefail
 
-if [ -f "${HOME}/.config/aihypercomputer/prt-cuj-005.env" ]; then
+if [ -f "${HOME}/.config/aihypercomputer/qwen-megatron-gke.env" ]; then
   # shellcheck disable=SC1091
-  . "${HOME}/.config/aihypercomputer/prt-cuj-005.env"
+  . "${HOME}/.config/aihypercomputer/qwen-megatron-gke.env"
 fi
-RUN_NAME="${RUN_NAME:-qwen3-30b-a3b}"
+: "${RUN_NAME:?Error: RUN_NAME is not set. Export RUN_NAME or run 3_pretrain.sh first.}"
 
 echo "=== 1. Validating Cloud Storage dataset and checkpoints (RUN_NAME=${RUN_NAME}) ==="
 TRAINING_BUCKET="$(kubectl get pv -o jsonpath='{.items[?(@.spec.storageClassName=="gcsfusecsi-training")].spec.csi.volumeHandle}')"

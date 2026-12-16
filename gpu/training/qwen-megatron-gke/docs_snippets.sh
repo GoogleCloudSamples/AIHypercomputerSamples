@@ -28,7 +28,7 @@ type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
   [ -f "${_f}" ] && . "${_f}"
   [ "${AIHC_ENV_OK:-}" = "1" ] || { printf 'Error: run Step 1 (Set up your environment variables) first.\n' >&2; return 1; }
 }
-_aihc_require_env "prt-cuj-005" && \
+_aihc_require_env "qwen-megatron-gke" && \
   gcloud auth application-default set-quota-project "${PROJECT_ID}"
 # [END hypercomputer_gpu_train_qwen_megatron_gke_auth_quota_project]
 

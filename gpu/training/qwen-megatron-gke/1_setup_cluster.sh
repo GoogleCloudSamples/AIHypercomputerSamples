@@ -101,7 +101,7 @@ _aihc_preflight() {
   printf 'Preflight checks passed (CLI tools, required APIs, and reservation verified).\n'
 }
 
-_aihc_require_env "prt-cuj-005" && _aihc_preflight
+_aihc_require_env "qwen-megatron-gke" && _aihc_preflight
 # [END hypercomputer_gpu_train_qwen_megatron_gke_preflight]
 preflight_rc=$?
 [ "${preflight_rc}" -eq 0 ] || exit "${preflight_rc}"
@@ -161,7 +161,7 @@ _aihc_download_toolkit() {
   mkdir -p cluster-toolkit && tar -xzf "${_bundle}" -C cluster-toolkit && rm -f "${_bundle}"
 }
 
-_aihc_require_env "prt-cuj-005" && _aihc_download_toolkit && cd cluster-toolkit && ./gcluster --version
+_aihc_require_env "qwen-megatron-gke" && _aihc_download_toolkit && cd cluster-toolkit && ./gcluster --version
 # [END hypercomputer_gpu_train_qwen_megatron_gke_toolkit_download]
 dl_rc=$?
 [ "${dl_rc}" -eq 0 ] || exit "${dl_rc}"
@@ -177,7 +177,7 @@ if gcloud storage buckets describe "gs://${BUCKET_NAME}" --project="${PROJECT_ID
   gcloud storage buckets update "gs://${BUCKET_NAME}" --versioning
 else
 # [START hypercomputer_gpu_train_qwen_megatron_gke_tf_bucket_create]
-_aihc_require_env "prt-cuj-005" && \
+_aihc_require_env "qwen-megatron-gke" && \
   gcloud storage buckets create "gs://${BUCKET_NAME}" \
     --project="${PROJECT_ID}" \
     --location="${REGION}" \
@@ -191,7 +191,7 @@ fi
 
 echo "Configuring the Cluster Toolkit deployment file..."
 # [START hypercomputer_gpu_train_qwen_megatron_gke_deployment_configure]
-_aihc_require_env "prt-cuj-005" && cat <<EOF > examples/gke-a4/gke-a4-deployment.yaml
+_aihc_require_env "qwen-megatron-gke" && cat <<EOF > examples/gke-a4/gke-a4-deployment.yaml
 terraform_backend_defaults:
   type: gcs
   configuration:
@@ -214,7 +214,7 @@ cfg_rc=$?
 
 echo "Deploying the A4 GKE cluster (this takes ~18-20 minutes)..."
 # [START hypercomputer_gpu_train_qwen_megatron_gke_cluster_create]
-_aihc_require_env "prt-cuj-005" && \
+_aihc_require_env "qwen-megatron-gke" && \
   ./gcluster deploy \
     --download-dependencies \
     -d examples/gke-a4/gke-a4-deployment.yaml \
@@ -267,7 +267,7 @@ _aihc_wait_addons() {
   }
 }
 
-_aihc_require_env "prt-cuj-005" && \
+_aihc_require_env "qwen-megatron-gke" && \
   gcloud container clusters get-credentials "${CLUSTER_NAME}" \
     --region="${REGION}" \
     --project="${PROJECT_ID}" && \

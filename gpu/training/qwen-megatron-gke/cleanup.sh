@@ -17,9 +17,9 @@
 set -uo pipefail
 
 # Load persisted non-secret environment when invoked standalone (or allow CI direct env injection).
-if [ -f "${HOME}/.config/aihypercomputer/prt-cuj-005.env" ]; then
+if [ -f "${HOME}/.config/aihypercomputer/qwen-megatron-gke.env" ]; then
   # shellcheck disable=SC1091
-  . "${HOME}/.config/aihypercomputer/prt-cuj-005.env"
+  . "${HOME}/.config/aihypercomputer/qwen-megatron-gke.env"
 fi
 if [ -n "${PROJECT_ID:-}" ] && [ -n "${REGION:-}" ] && [ -n "${CLUSTER_NAME:-}" ] && [ -n "${BUCKET_NAME:-}" ]; then
   export AIHC_ENV_OK=1
@@ -34,42 +34,59 @@ type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
 }
 type _aihc_persist_vars >/dev/null 2>&1 || _aihc_persist_vars() {
   local _slug="$1"; shift
-  local _dir="${HOME}/.config/aihypercomputer" _file="${HOME}/.config/aihypercomputer/${_slug}.env"
-  [ -f "${_file}" ] || return 0
+  local _dir="${HOME}/.config/aihypercomputer" _file="${HOME}/.config/aihypercomputer/${_slug}.env" _created=0
+  if [ ! -f "${_file}" ]; then (umask 077 && mkdir -p "${_dir}") || return 1; _created=1; fi
   local _tmp _pat="" _v _val
   _tmp="$(umask 077 && mktemp "${_dir}/.${_slug}.env.XXXXXX")" || return 1
   for _v in "$@"; do _pat="${_pat:+${_pat}|}${_v}"; done
   {
-    if [ -n "${_pat}" ]; then grep -Ev "^export (${_pat})=" "${_file}" || true; else cat "${_file}"; fi
+    if [ "${_created}" -eq 0 ]; then
+      if [ -n "${_pat}" ]; then grep -Ev "^export (${_pat})=" "${_file}" || true; else cat "${_file}"; fi
+    else
+      printf 'export AIHC_ENV_OK=1\n'
+    fi
     for _v in "$@"; do
       case "${_v}" in HF_TOKEN|HUGGING_FACE_TOKEN|WANDB_API_KEY) continue ;; esac
       _val="$(printenv "${_v}" 2>/dev/null || true)"
-      [ -n "${_val}" ] && printf 'export %s=%q\n' "${_v}" "${_val}"
+      if [ -n "${_val}" ]; then printf 'export %s=%q\n' "${_v}" "${_val}"; fi
     done
   } > "${_tmp}" && mv -f "${_tmp}" "${_file}" || { rm -f "${_tmp}"; return 1; }
 }
 
 _aihc_workload_cleanup() {
-  _aihc_require_env "prt-cuj-005" || return 1
-  local _cluster_id=""
-  _cluster_id="$(gcloud container clusters describe "${CLUSTER_NAME}" \
-    --region="${REGION}" --project="${PROJECT_ID}" --format="value(id)" 2>/dev/null || true)"
-  if [ -n "${_cluster_id}" ]; then
-    export CLUSTER_HASH="$(printf '%s' "${_cluster_id}" | cut -c1-8)"
-  fi
-  # Refresh kubeconfig strictly for CLUSTER_NAME before running kubectl deletes so
-  # an unrelated active kubeconfig context is never modified.
-  if gcloud container clusters get-credentials "${CLUSTER_NAME}" \
-    --region="${REGION}" --project="${PROJECT_ID}" 2>/dev/null; then
-    export TRAINING_BUCKET="${TRAINING_BUCKET:-$(kubectl get pv -o jsonpath='{.items[?(@.spec.storageClassName=="gcsfusecsi-training")].spec.csi.volumeHandle}' 2>/dev/null || true)}"
-    export CHECKPOINT_BUCKET="${CHECKPOINT_BUCKET:-$(kubectl get pv -o jsonpath='{.items[?(@.spec.storageClassName=="gcsfusecsi-checkpointing")].spec.csi.volumeHandle}' 2>/dev/null || true)}"
-    kubectl delete jobset -l kueue.x-k8s.io/queue-name=a4 --ignore-not-found || true
-    kubectl delete job qwen3-data-prep --ignore-not-found || true
+  _aihc_require_env "qwen-megatron-gke" || return 1
+  local _cleanup_err=0 _prefix _ls_err _desc_err="" _cluster_id=""
+  if _desc_err="$(gcloud container clusters describe "${CLUSTER_NAME}" \
+    --region="${REGION}" --project="${PROJECT_ID}" 2>&1 >/dev/null)"; then
+    _cluster_id="$(gcloud container clusters describe "${CLUSTER_NAME}" \
+      --region="${REGION}" --project="${PROJECT_ID}" --format="value(id)")" || _cleanup_err=1
+    if [ -n "${_cluster_id}" ]; then
+      export CLUSTER_HASH="$(printf '%s' "${_cluster_id}" | cut -c1-8)"
+    fi
+    # Refresh kubeconfig strictly for CLUSTER_NAME before running kubectl deletes so
+    # an unrelated active kubeconfig context is never modified.
+    if gcloud container clusters get-credentials "${CLUSTER_NAME}" \
+      --region="${REGION}" --project="${PROJECT_ID}"; then
+      export TRAINING_BUCKET="${TRAINING_BUCKET:-$(kubectl get pv -o jsonpath='{.items[?(@.spec.storageClassName=="gcsfusecsi-training")].spec.csi.volumeHandle}' 2>/dev/null || true)}"
+      export CHECKPOINT_BUCKET="${CHECKPOINT_BUCKET:-$(kubectl get pv -o jsonpath='{.items[?(@.spec.storageClassName=="gcsfusecsi-checkpointing")].spec.csi.volumeHandle}' 2>/dev/null || true)}"
+      kubectl delete jobset -l kueue.x-k8s.io/queue-name=a4 --ignore-not-found || _cleanup_err=1
+      kubectl delete job qwen3-data-prep --ignore-not-found || _cleanup_err=1
+    else
+      printf 'Error: could not fetch credentials for cluster "%s".\n' "${CLUSTER_NAME}" >&2
+      _cleanup_err=1
+    fi
   else
-    printf 'Cluster "%s" is not reachable; skipping kubectl workload deletion.\n' "${CLUSTER_NAME}" >&2
+    case "${_desc_err}" in
+      *404*|*NOT_FOUND*|*"not found"*|*"Not found"*|*"does not exist"*)
+        printf 'Cluster "%s" is not found or already deleted; skipping kubectl workload deletion.\n' "${CLUSTER_NAME}" >&2
+        ;;
+      *)
+        printf 'Error checking cluster "%s":\n%s\n' "${CLUSTER_NAME}" "${_desc_err}" >&2
+        _cleanup_err=1
+        ;;
+    esac
   fi
-  _aihc_persist_vars "prt-cuj-005" CLUSTER_HASH TRAINING_BUCKET CHECKPOINT_BUCKET
-  local _cleanup_err=0 _prefix _ls_err
+  _aihc_persist_vars "qwen-megatron-gke" CLUSTER_HASH TRAINING_BUCKET CHECKPOINT_BUCKET
   local _prefixes=()
   if [ -n "${TRAINING_BUCKET:-}" ]; then
     _prefixes+=("gs://${TRAINING_BUCKET}/dataset" "gs://${TRAINING_BUCKET}/tokenizer")
@@ -203,7 +220,7 @@ type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
   [ -f "${_f}" ] && . "${_f}"
   [ "${AIHC_ENV_OK:-}" = "1" ] || { printf 'Error: environment not initialized. Run Step 1 (Set up your environment variables) first.\n' >&2; return 1; }
 }
-_aihc_require_env "prt-cuj-005" && \
+_aihc_require_env "qwen-megatron-gke" && \
   ./gcluster destroy "${CLUSTER_NAME}" --download-dependencies --robust --auto-approve
 # [END hypercomputer_gpu_train_qwen_megatron_gke_cluster_cleanup]
   ) &
@@ -326,7 +343,7 @@ type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
 }
 
 _aihc_cleanup_buckets() {
-  _aihc_require_env "prt-cuj-005" || return 1
+  _aihc_require_env "qwen-megatron-gke" || return 1
   local _desc_err="" _cleanup_err=0
   if _desc_err="$(gcloud container clusters describe "${CLUSTER_NAME}" \
     --region="${REGION}" --project="${PROJECT_ID}" 2>&1 >/dev/null)"; then
@@ -344,21 +361,51 @@ _aihc_cleanup_buckets() {
     esac
   fi
   if [ -n "${CLUSTER_HASH:-}" ]; then
-    local _anp_rules _anp_subnets _anp_nets
-    _anp_rules="$(gcloud compute firewall-rules list --project="${PROJECT_ID}" \
-      --filter="network ~ gke-anp-${CLUSTER_HASH}" --format="value(name)" 2>/dev/null || true)"
-    if [ -n "${_anp_rules}" ]; then
-      printf '%s\n' "${_anp_rules}" | xargs gcloud compute firewall-rules delete --project="${PROJECT_ID}" --quiet || _cleanup_err=1
+    local _anp_rules _anp_subnets _anp_nets _item
+    if _anp_rules="$(gcloud compute firewall-rules list --project="${PROJECT_ID}" \
+      --filter="network ~ gke-anp-${CLUSTER_HASH}" --format="value(name)" 2>&1)"; then
+      _anp_rules="$(printf '%s\n' "${_anp_rules}" | grep -E '^[a-z]([a-z0-9-]*[a-z0-9])?$' || true)"
+      if [ -n "${_anp_rules}" ]; then
+        while IFS= read -r _item; do
+          [ -n "${_item}" ] || continue
+          gcloud compute firewall-rules delete "${_item}" --project="${PROJECT_ID}" --quiet || _cleanup_err=1
+        done <<EOF
+${_anp_rules}
+EOF
+      fi
+    else
+      printf 'Error listing ANP firewall rules for %s:\n%s\n' "${CLUSTER_HASH}" "${_anp_rules}" >&2
+      _cleanup_err=1
     fi
-    _anp_subnets="$(gcloud compute networks subnets list --project="${PROJECT_ID}" --regions="${REGION}" \
-      --filter="network ~ gke-anp-${CLUSTER_HASH}" --format="value(name)" 2>/dev/null || true)"
-    if [ -n "${_anp_subnets}" ]; then
-      printf '%s\n' "${_anp_subnets}" | xargs gcloud compute networks subnets delete --region="${REGION}" --project="${PROJECT_ID}" --quiet || _cleanup_err=1
+    if _anp_subnets="$(gcloud compute networks subnets list --project="${PROJECT_ID}" --regions="${REGION}" \
+      --filter="network ~ gke-anp-${CLUSTER_HASH}" --format="value(name)" 2>&1)"; then
+      _anp_subnets="$(printf '%s\n' "${_anp_subnets}" | grep -E '^[a-z]([a-z0-9-]*[a-z0-9])?$' || true)"
+      if [ -n "${_anp_subnets}" ]; then
+        while IFS= read -r _item; do
+          [ -n "${_item}" ] || continue
+          gcloud compute networks subnets delete "${_item}" --region="${REGION}" --project="${PROJECT_ID}" --quiet || _cleanup_err=1
+        done <<EOF
+${_anp_subnets}
+EOF
+      fi
+    else
+      printf 'Error listing ANP subnets for %s:\n%s\n' "${CLUSTER_HASH}" "${_anp_subnets}" >&2
+      _cleanup_err=1
     fi
-    _anp_nets="$(gcloud compute networks list --project="${PROJECT_ID}" \
-      --filter="name ~ gke-anp-${CLUSTER_HASH}" --format="value(name)" 2>/dev/null || true)"
-    if [ -n "${_anp_nets}" ]; then
-      printf '%s\n' "${_anp_nets}" | xargs gcloud compute networks delete --project="${PROJECT_ID}" --quiet || _cleanup_err=1
+    if _anp_nets="$(gcloud compute networks list --project="${PROJECT_ID}" \
+      --filter="name ~ gke-anp-${CLUSTER_HASH}" --format="value(name)" 2>&1)"; then
+      _anp_nets="$(printf '%s\n' "${_anp_nets}" | grep -E '^[a-z]([a-z0-9-]*[a-z0-9])?$' || true)"
+      if [ -n "${_anp_nets}" ]; then
+        while IFS= read -r _item; do
+          [ -n "${_item}" ] || continue
+          gcloud compute networks delete "${_item}" --project="${PROJECT_ID}" --quiet || _cleanup_err=1
+        done <<EOF
+${_anp_nets}
+EOF
+      fi
+    else
+      printf 'Error listing ANP networks for %s:\n%s\n' "${CLUSTER_HASH}" "${_anp_nets}" >&2
+      _cleanup_err=1
     fi
   fi
   local _ctk_bucket
@@ -373,6 +420,10 @@ _aihc_cleanup_buckets() {
       esac
     fi
   done
+  if [ "${_cleanup_err}" -ne 0 ]; then
+    printf 'Error: earlier cleanup step failed; keeping Terraform state bucket gs://%s so you can inspect and retry.\n' "${BUCKET_NAME}" >&2
+    return 1
+  fi
   if _desc_err="$(gcloud storage buckets describe "gs://${BUCKET_NAME}" --project="${PROJECT_ID}" 2>&1 >/dev/null)"; then
     gcloud storage rm --recursive "gs://${BUCKET_NAME}" || _cleanup_err=1
   else
@@ -382,7 +433,7 @@ _aihc_cleanup_buckets() {
     esac
   fi
   [ "${_cleanup_err}" -eq 0 ] || return 1
-  rm -f "${HOME}/.config/aihypercomputer/prt-cuj-005.env"
+  rm -f "${HOME}/.config/aihypercomputer/qwen-megatron-gke.env"
 }
 
 _aihc_cleanup_buckets

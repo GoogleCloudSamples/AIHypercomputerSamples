@@ -25,17 +25,21 @@ type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
 }
 type _aihc_persist_vars >/dev/null 2>&1 || _aihc_persist_vars() {
   local _slug="$1"; shift
-  local _dir="${HOME}/.config/aihypercomputer" _file="${HOME}/.config/aihypercomputer/${_slug}.env"
-  [ -f "${_file}" ] || return 0
+  local _dir="${HOME}/.config/aihypercomputer" _file="${HOME}/.config/aihypercomputer/${_slug}.env" _created=0
+  if [ ! -f "${_file}" ]; then (umask 077 && mkdir -p "${_dir}") || return 1; _created=1; fi
   local _tmp _pat="" _v _val
   _tmp="$(umask 077 && mktemp "${_dir}/.${_slug}.env.XXXXXX")" || return 1
   for _v in "$@"; do _pat="${_pat:+${_pat}|}${_v}"; done
   {
-    if [ -n "${_pat}" ]; then grep -Ev "^export (${_pat})=" "${_file}" || true; else cat "${_file}"; fi
+    if [ "${_created}" -eq 0 ]; then
+      if [ -n "${_pat}" ]; then grep -Ev "^export (${_pat})=" "${_file}" || true; else cat "${_file}"; fi
+    else
+      printf 'export AIHC_ENV_OK=1\n'
+    fi
     for _v in "$@"; do
       case "${_v}" in HF_TOKEN|HUGGING_FACE_TOKEN|WANDB_API_KEY) continue ;; esac
       _val="$(printenv "${_v}" 2>/dev/null || true)"
-      [ -n "${_val}" ] && printf 'export %s=%q\n' "${_v}" "${_val}"
+      if [ -n "${_val}" ]; then printf 'export %s=%q\n' "${_v}" "${_val}"; fi
     done
   } > "${_tmp}" && mv -f "${_tmp}" "${_file}" || { rm -f "${_tmp}"; return 1; }
 }
@@ -50,12 +54,12 @@ _aihc_discover_pvcs() {
     kubectl get pvc >&2 || true
     return 1
   fi
-  _aihc_persist_vars "prt-cuj-005" TRAINING_PVC CHECKPOINT_PVC TRAINING_BUCKET CHECKPOINT_BUCKET
+  _aihc_persist_vars "qwen-megatron-gke" TRAINING_PVC CHECKPOINT_PVC TRAINING_BUCKET CHECKPOINT_BUCKET
   printf 'Training PVC:   %s\n' "${TRAINING_PVC}"
   printf 'Checkpoint PVC: %s\n' "${CHECKPOINT_PVC}"
 }
 
-_aihc_require_env "prt-cuj-005" && _aihc_discover_pvcs
+_aihc_require_env "qwen-megatron-gke" && _aihc_discover_pvcs
 # [END hypercomputer_gpu_train_qwen_megatron_gke_get_pvcs]
 pvc_rc=$?
 [ "${pvc_rc}" -eq 0 ] || exit "${pvc_rc}"
@@ -102,7 +106,7 @@ _aihc_wait_job() {
 }
 
 _aihc_run_data_prep() {
-  _aihc_require_env "prt-cuj-005" || return 1
+  _aihc_require_env "qwen-megatron-gke" || return 1
   if [ -z "${TRAINING_PVC:-}" ]; then
     export TRAINING_PVC="$(kubectl get pvc -o jsonpath='{.items[?(@.spec.storageClassName=="gcsfusecsi-training")].metadata.name}')"
   fi

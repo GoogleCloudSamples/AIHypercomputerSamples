@@ -166,7 +166,11 @@ _aihc_persist_vars() {
   shift
   local env_dir="${HOME}/.config/aihypercomputer"
   local env_file="${env_dir}/${slug}.env"
-  [ -f "${env_file}" ] || return 0
+  local _created=0
+  if [ ! -f "${env_file}" ]; then
+    (umask 077 && mkdir -p "${env_dir}") || return 1
+    _created=1
+  fi
   local _tmp_file _pat _v _val
   _tmp_file="$(umask 077 && mktemp "${env_dir}/.${slug}.env.XXXXXX")" || return 1
   _pat=""
@@ -174,17 +178,21 @@ _aihc_persist_vars() {
     _pat="${_pat:+${_pat}|}${_v}"
   done
   {
-    if [ -n "${_pat}" ]; then
-      grep -Ev "^export (${_pat})=" "${env_file}" || true
+    if [ "${_created}" -eq 0 ]; then
+      if [ -n "${_pat}" ]; then
+        grep -Ev "^export (${_pat})=" "${env_file}" || true
+      else
+        cat "${env_file}"
+      fi
     else
-      cat "${env_file}"
+      printf 'export AIHC_ENV_OK=1\n'
     fi
     for _v in "$@"; do
       case "${_v}" in
         HF_TOKEN|HUGGING_FACE_TOKEN|WANDB_API_KEY) continue ;;
       esac
       _val="$(printenv "${_v}" 2>/dev/null || true)"
-      [ -n "${_val}" ] && printf 'export %s=%q\n' "${_v}" "${_val}"
+      if [ -n "${_val}" ]; then printf 'export %s=%q\n' "${_v}" "${_val}"; fi
     done
   } > "${_tmp_file}" && mv -f "${_tmp_file}" "${env_file}" || {
     rm -f "${_tmp_file}"
@@ -192,7 +200,7 @@ _aihc_persist_vars() {
   }
 }
 
-_aihc_init_env "prt-cuj-005" 20 "CLUSTER_NAME" \
+_aihc_init_env "qwen-megatron-gke" 20 "CLUSTER_NAME" \
   PROJECT_ID REGION ZONE CLUSTER_NAME BUCKET_NAME RESERVATION_NAME \
   CLUSTER_TOOLKIT_VERSION NODE_COUNT AUTHORIZED_CIDR
 # [END hypercomputer_gpu_train_qwen_megatron_gke_env]
