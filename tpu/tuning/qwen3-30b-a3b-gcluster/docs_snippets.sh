@@ -29,6 +29,8 @@ if _aihc_require_env "pt-cuj-003-qwen"; then
   gcloud auth application-default login --no-launch-browser
   gcloud config set project "${PROJECT:?}"
   gcloud auth application-default set-quota-project "${PROJECT:?}"
+  gcloud auth configure-docker gcr.io --quiet
+  gcloud auth configure-docker "${REGION:?}-docker.pkg.dev" --quiet
 fi
 # [END hypercomputer_tpu_tune_qwen3_30b_rl_authenticate]
 

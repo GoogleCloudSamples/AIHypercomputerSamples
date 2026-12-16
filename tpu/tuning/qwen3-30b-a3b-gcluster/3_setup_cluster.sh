@@ -22,6 +22,10 @@ type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
 }
 _aihc_require_env "pt-cuj-003-qwen"
 
+# gcluster job submit (v1.103.0+) checks Docker credential helpers locally before submitting jobs.
+gcloud auth configure-docker gcr.io --quiet
+gcloud auth configure-docker "${REGION:?}-docker.pkg.dev" --quiet
+
 echo "[$(date)] ==================== Preparing gcluster blueprint... ===================="
 # [START hypercomputer_tpu_tune_qwen3_30b_rl_copy_blueprint]
 cp examples/gke-tpu-v6e/gke-tpu-v6e-advanced.yaml .

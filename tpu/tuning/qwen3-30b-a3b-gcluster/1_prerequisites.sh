@@ -70,7 +70,7 @@ if _aihc_require_env "pt-cuj-003-qwen"; then
       false
     elif [ -n "${RESERVATION:-}" ] && ! gcloud compute reservations describe "${RESERVATION}" \
       --zone="${ZONE:?}" --project="${PROJECT:?}" --format="value(name,status)"; then
-      printf 'Error: reservation %s was not found in zone %s of project %s.\n' "${RESERVATION}" "${ZONE}" "${PROJECT}" >&2
+      printf 'Error: could not verify reservation %s in zone %s of project %s (check name, zone, or compute.reservations.get IAM permission above).\n' "${RESERVATION}" "${ZONE}" "${PROJECT}" >&2
       false
     elif ! curl -fsSL --retry 3 -H "Authorization: Bearer ${HF_TOKEN}" \
       "https://huggingface.co/api/whoami-v2" >/dev/null; then
