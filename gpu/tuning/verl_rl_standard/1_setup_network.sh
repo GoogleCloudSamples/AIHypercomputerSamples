@@ -49,11 +49,20 @@ _verl_std_preflight() {
       res_project="$(printf '%s' "${RESERVATION}" | cut -d/ -f2)"
       res_name="$(printf '%s' "${RESERVATION}" | cut -d/ -f4)"
     fi
-    if ! gcloud compute reservations describe "${res_name}" \
+    local _res_err=""
+    if ! _res_err="$(gcloud compute reservations describe "${res_name}" \
       --zone="${NODE_ZONE}" \
-      --project="${res_project}" >/dev/null 2>&1; then
-      echo "Error: Reservation '${res_name}' not found in zone '${NODE_ZONE}' (project '${res_project}')." >&2
-      echo "Run 'gcloud compute reservations list --project=${res_project}' to verify the reservation name and zone." >&2
+      --project="${res_project}" 2>&1 >/dev/null)"; then
+      case "${_res_err}" in
+        *403*|*PERMISSION_DENIED*|*permission*)
+          echo "Error: Missing permission to inspect reservation '${res_name}' in zone '${NODE_ZONE}' (project '${res_project}'). Grant roles/compute.viewer (compute.reservations.get)." >&2
+          ;;
+        *)
+          echo "Error: Reservation '${res_name}' not found in zone '${NODE_ZONE}' (project '${res_project}')." >&2
+          echo "Run 'gcloud compute reservations list --project=${res_project}' to verify the reservation name and zone." >&2
+          ;;
+      esac
+      echo "${_res_err}" >&2
       return 1
     fi
   fi

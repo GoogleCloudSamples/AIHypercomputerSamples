@@ -49,10 +49,23 @@ _verl_auto_preflight() {
       res_project="$(printf '%s' "${RESERVATION}" | cut -d/ -f2)"
       res_name="$(printf '%s' "${RESERVATION}" | cut -d/ -f4)"
     fi
-    if [ -z "$(gcloud compute reservations list \
+    local _res_out=""
+    if ! _res_out="$(gcloud compute reservations list \
       --project="${res_project}" \
       --filter="name=${res_name} AND zone~/${CONTROL_PLANE_REGION}-[a-z0-9-]+$" \
-      --format="value(name)" 2>/dev/null)" ]; then
+      --format="value(name)" 2>&1)"; then
+      case "${_res_out}" in
+        *403*|*PERMISSION_DENIED*|*permission*)
+          echo "Error: Missing permission to list reservations in project '${res_project}' (grant roles/compute.viewer for compute.reservations.list)." >&2
+          ;;
+        *)
+          echo "Error: Failed to verify reservation '${res_name}' in region '${CONTROL_PLANE_REGION}' (project '${res_project}')." >&2
+          ;;
+      esac
+      echo "${_res_out}" >&2
+      return 1
+    fi
+    if [ -z "${_res_out}" ]; then
       echo "Error: Reservation '${res_name}' not found in region '${CONTROL_PLANE_REGION}' (project '${res_project}')." >&2
       echo "Run 'gcloud compute reservations list --project=${res_project}' to inspect active reservations." >&2
       return 1
