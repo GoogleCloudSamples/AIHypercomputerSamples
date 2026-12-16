@@ -22,7 +22,7 @@ metadata:
     kueue.x-k8s.io/queue-name: a4
 spec:
   suspend: true
-  backoffLimit: 1
+  backoffLimit: 0
   ttlSecondsAfterFinished: 3600
   template:
     metadata:
@@ -71,13 +71,16 @@ spec:
           echo "Downloading public Qwen/Qwen3-30B-A3B Hugging Face tokenizer..."
           python3 - <<'PYEOF'
           from transformers import AutoTokenizer
-          tok = AutoTokenizer.from_pretrained("Qwen/Qwen3-30B-A3B")
+          tok = AutoTokenizer.from_pretrained(
+              "Qwen/Qwen3-30B-A3B",
+              revision="ad44e777bcd18fa416d9da3bd8f70d33ebb85d39",
+          )
           tok.save_pretrained("/tmp/prep/tokenizer")
           print("Saved tokenizer with vocab size:", len(tok))
           PYEOF
           echo "Downloading public C4 English shard (c4-train.00000-of-01024.json.gz)..."
           curl -fL --retry 3 \
-            "https://huggingface.co/datasets/allenai/c4/resolve/main/en/c4-train.00000-of-01024.json.gz" \
+            "https://huggingface.co/datasets/allenai/c4/resolve/1588ec454efa1a09f29cd18ddd04fe05fc8653a2/en/c4-train.00000-of-01024.json.gz" \
             -o /tmp/prep/c4.json.gz
           echo "Extracting 100,000 C4 documents to local NVMe scratch..."
           gzip -dc /tmp/prep/c4.json.gz > /tmp/prep/c4_full.jsonl
@@ -105,6 +108,7 @@ spec:
         volumeMounts:
         - name: nvidia
           mountPath: /usr/local/nvidia
+          readOnly: true
         - name: training-data
           mountPath: /training-data
         resources:

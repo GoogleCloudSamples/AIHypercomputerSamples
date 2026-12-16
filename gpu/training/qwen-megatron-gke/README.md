@@ -45,20 +45,27 @@ Before you run this sample, ensure you have the following:
 
 To execute this sample, follow these steps:
 
-1. Authenticate `gcloud` and Application Default Credentials:
-
-   ```bash
-   gcloud auth login
-   gcloud auth application-default login
-   ```
-
-2. Open `0_env.sh`, replace the `YOUR_*` placeholders (`PROJECT_ID`, `REGION`, `ZONE`, `CLUSTER_NAME`, `BUCKET_NAME`, and `RESERVATION_NAME`), and source the script:
+1. Open `0_env.sh`, replace the `YOUR_*` placeholders (`PROJECT_ID`, `REGION`, `ZONE`, `CLUSTER_NAME`, `BUCKET_NAME`, and `RESERVATION_NAME`), and source the script (this validates your variables, defaults `AUTHORIZED_CIDR` to your workstation's `/32` IPv4 address, and saves non-secret variables to `~/.config/aihypercomputer/prt-cuj-005.env`):
 
    ```bash
    source 0_env.sh
    ```
 
-3. Deploy the 2-node A4 GKE cluster using Cluster Toolkit (~18-20 minutes):
+2. Authenticate `gcloud`, generate Application Default Credentials (ADC) for Terraform, and bind the ADC quota project to `PROJECT_ID` (run each interactive login separately):
+
+   ```bash
+   gcloud auth login
+   ```
+
+   ```bash
+   gcloud auth application-default login
+   ```
+
+   ```bash
+   gcloud auth application-default set-quota-project "${PROJECT_ID}"
+   ```
+
+3. Deploy the 2-node A4 GKE cluster using Cluster Toolkit (~18-20 minutes; includes CLI/API/reservation preflight and SHA256 verification of the Cluster Toolkit bundle):
 
    ```bash
    ./1_setup_cluster.sh
@@ -70,7 +77,7 @@ To execute this sample, follow these steps:
    ./2_prepare_data.sh
    ```
 
-5. Run 50 pre-training iterations with mid-run asynchronous checkpointing at iteration 25 (~20-25 minutes):
+5. Run 50 pre-training iterations with mid-run asynchronous checkpointing at iteration 25 (~20-25 minutes; generates and persists a unique `RUN_NAME` checkpoint directory so re-runs never collide with earlier checkpoints):
 
    ```bash
    ./3_pretrain.sh

@@ -16,29 +16,73 @@
 
 set -uo pipefail
 
-# Capture the GKE cluster hash before deletion so externally managed firewall rules
-# attached to GKE accelerator network profile (ANP) VPCs (gke-anp-<hash>-*) can be
-# detected and cleared before they block node pool or cluster deletion.
-cluster_hash=""
-cluster_id=$(gcloud container clusters describe "${CLUSTER_NAME}" \
-  --location="${REGION}" --project="${PROJECT_ID}" --format="value(id)" 2>/dev/null || true)
-if [[ -n "${cluster_id}" ]]; then
-  cluster_hash="${cluster_id:0:8}"
+# Load persisted non-secret environment when invoked standalone (or allow CI direct env injection).
+if [ -f "${HOME}/.config/aihypercomputer/prt-cuj-005.env" ]; then
+  # shellcheck disable=SC1091
+  . "${HOME}/.config/aihypercomputer/prt-cuj-005.env"
+fi
+if [ -n "${PROJECT_ID:-}" ] && [ -n "${REGION:-}" ] && [ -n "${CLUSTER_NAME:-}" ] && [ -n "${BUCKET_NAME:-}" ]; then
+  export AIHC_ENV_OK=1
 fi
 
 echo "Deleting Kubernetes workloads and Cloud Storage FUSE dataset/checkpoint objects..."
 # [START hypercomputer_gpu_train_qwen_megatron_gke_workload_cleanup]
-export TRAINING_BUCKET="${TRAINING_BUCKET:-$(kubectl get pv -o jsonpath='{.items[?(@.spec.storageClassName=="gcsfusecsi-training")].spec.csi.volumeHandle}' 2>/dev/null || true)}"
-export CHECKPOINT_BUCKET="${CHECKPOINT_BUCKET:-$(kubectl get pv -o jsonpath='{.items[?(@.spec.storageClassName=="gcsfusecsi-checkpointing")].spec.csi.volumeHandle}' 2>/dev/null || true)}"
-kubectl delete jobset -l kueue.x-k8s.io/queue-name=a4 --ignore-not-found || true
-kubectl delete job qwen3-data-prep --ignore-not-found || true
-if [[ -n "${TRAINING_BUCKET}" ]]; then
-  gcloud storage rm --recursive "gs://${TRAINING_BUCKET}/dataset" "gs://${TRAINING_BUCKET}/tokenizer" || true
-fi
-if [[ -n "${CHECKPOINT_BUCKET}" ]]; then
-  gcloud storage rm --recursive "gs://${CHECKPOINT_BUCKET}/qwen3-30b-a3b" "gs://${CHECKPOINT_BUCKET}/data-cache" "gs://${CHECKPOINT_BUCKET}/tb-logs" || true
-fi
+type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
+  local _f="${HOME}/.config/aihypercomputer/${1}.env"
+  [ -f "${_f}" ] && . "${_f}"
+  [ "${AIHC_ENV_OK:-}" = "1" ] || { printf 'Error: environment not initialized. Run Step 1 (Set up your environment variables) first.\n' >&2; return 1; }
+}
+type _aihc_persist_vars >/dev/null 2>&1 || _aihc_persist_vars() {
+  local _slug="$1"; shift
+  local _dir="${HOME}/.config/aihypercomputer" _file="${HOME}/.config/aihypercomputer/${_slug}.env"
+  [ -f "${_file}" ] || return 0
+  local _tmp _pat="" _v _val
+  _tmp="$(umask 077 && mktemp "${_dir}/.${_slug}.env.XXXXXX")" || return 1
+  for _v in "$@"; do _pat="${_pat:+${_pat}|}${_v}"; done
+  {
+    if [ -n "${_pat}" ]; then grep -Ev "^export (${_pat})=" "${_file}" || true; else cat "${_file}"; fi
+    for _v in "$@"; do
+      case "${_v}" in HF_TOKEN|HUGGING_FACE_TOKEN|WANDB_API_KEY) continue ;; esac
+      _val="$(printenv "${_v}" 2>/dev/null || true)"
+      [ -n "${_val}" ] && printf 'export %s=%q\n' "${_v}" "${_val}"
+    done
+  } > "${_tmp}" && mv -f "${_tmp}" "${_file}" || { rm -f "${_tmp}"; return 1; }
+}
+
+_aihc_workload_cleanup() {
+  _aihc_require_env "prt-cuj-005" || return 1
+  local _cluster_id=""
+  _cluster_id="$(gcloud container clusters describe "${CLUSTER_NAME}" \
+    --region="${REGION}" --project="${PROJECT_ID}" --format="value(id)" 2>/dev/null || true)"
+  if [ -n "${_cluster_id}" ]; then
+    export CLUSTER_HASH="$(printf '%s' "${_cluster_id}" | cut -c1-8)"
+  fi
+  # Refresh kubeconfig strictly for CLUSTER_NAME before running kubectl deletes so
+  # an unrelated active kubeconfig context is never modified.
+  if gcloud container clusters get-credentials "${CLUSTER_NAME}" \
+    --region="${REGION}" --project="${PROJECT_ID}" 2>/dev/null; then
+    export TRAINING_BUCKET="${TRAINING_BUCKET:-$(kubectl get pv -o jsonpath='{.items[?(@.spec.storageClassName=="gcsfusecsi-training")].spec.csi.volumeHandle}' 2>/dev/null || true)}"
+    export CHECKPOINT_BUCKET="${CHECKPOINT_BUCKET:-$(kubectl get pv -o jsonpath='{.items[?(@.spec.storageClassName=="gcsfusecsi-checkpointing")].spec.csi.volumeHandle}' 2>/dev/null || true)}"
+    kubectl delete jobset -l kueue.x-k8s.io/queue-name=a4 --ignore-not-found || true
+    kubectl delete job qwen3-data-prep --ignore-not-found || true
+  else
+    printf 'Cluster "%s" is not reachable; skipping kubectl workload deletion.\n' "${CLUSTER_NAME}" >&2
+  fi
+  _aihc_persist_vars "prt-cuj-005" CLUSTER_HASH TRAINING_BUCKET CHECKPOINT_BUCKET
+  if [ -n "${TRAINING_BUCKET:-}" ]; then
+    gcloud storage rm --recursive "gs://${TRAINING_BUCKET}/dataset" "gs://${TRAINING_BUCKET}/tokenizer" 2>/dev/null || true
+  fi
+  if [ -n "${CHECKPOINT_BUCKET:-}" ]; then
+    if [ -n "${RUN_NAME:-}" ]; then
+      gcloud storage rm --recursive "gs://${CHECKPOINT_BUCKET}/${RUN_NAME}" 2>/dev/null || true
+    fi
+    gcloud storage rm --recursive "gs://${CHECKPOINT_BUCKET}/qwen3-30b-a3b" "gs://${CHECKPOINT_BUCKET}/data-cache" "gs://${CHECKPOINT_BUCKET}/tb-logs" 2>/dev/null || true
+  fi
+}
+
+_aihc_workload_cleanup
 # [END hypercomputer_gpu_train_qwen_megatron_gke_workload_cleanup]
+cluster_hash="${CLUSTER_HASH:-}"
 
 # Helpers for org-policy environments with externally enforced ANP firewall rules and
 # bounded destroy timeouts. Standard projects without external ANP firewalls bypass the
@@ -102,6 +146,7 @@ delete_gke_cluster_with_gcloud() {
     echo "gcloud cluster delete attempt ${attempt} failed; waiting 10s before retrying..." >&2
     sleep 10
   done
+  return 1
 }
 
 cleanup_bg_jobs() {
@@ -126,17 +171,24 @@ fi
 if [[ "${use_pre_delete}" == "true" ]]; then
   echo "Detected external firewall rules on GKE ANP networks (gke-anp-${cluster_hash}). Pre-deleting GKE cluster before running gcluster destroy..."
   start_anp_fw_watcher
-  delete_gke_cluster_with_gcloud
+  delete_gke_cluster_with_gcloud || true
   # Stop the ANP watcher before gcluster destroy so no concurrent firewall mutations run.
   stop_anp_fw_watcher
 fi
 
 echo "Destroying the Cluster Toolkit deployment..."
+destroy_ok="false"
 if [[ -d "cluster-toolkit/${CLUSTER_NAME}" && -x "cluster-toolkit/gcluster" ]]; then
   cd cluster-toolkit
   (
 # [START hypercomputer_gpu_train_qwen_megatron_gke_cluster_cleanup]
-./gcluster destroy "${CLUSTER_NAME:?}" --robust --auto-approve
+type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
+  local _f="${HOME}/.config/aihypercomputer/${1}.env"
+  [ -f "${_f}" ] && . "${_f}"
+  [ "${AIHC_ENV_OK:-}" = "1" ] || { printf 'Error: environment not initialized. Run Step 1 (Set up your environment variables) first.\n' >&2; return 1; }
+}
+_aihc_require_env "prt-cuj-005" && \
+  ./gcluster destroy "${CLUSTER_NAME}" --download-dependencies --robust --auto-approve
 # [END hypercomputer_gpu_train_qwen_megatron_gke_cluster_cleanup]
   ) &
   destroy_pid=$!
@@ -152,15 +204,18 @@ if [[ -d "cluster-toolkit/${CLUSTER_NAME}" && -x "cluster-toolkit/gcluster" ]]; 
   destroy_rc=$?
   stop_destroy_watchdog
 
-  if [[ "${destroy_rc}" -ne 0 ]]; then
+  if [[ "${destroy_rc}" -eq 0 ]]; then
+    destroy_ok="true"
+  else
     echo "gcluster destroy exited with status ${destroy_rc}. Running fallback cluster delete and retry..." >&2
     if gcloud container clusters describe "${CLUSTER_NAME}" --location="${REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
       start_anp_fw_watcher
-      delete_gke_cluster_with_gcloud
+      delete_gke_cluster_with_gcloud || true
       stop_anp_fw_watcher
     fi
     for attempt in 1 2; do
-      if ./gcluster destroy "${CLUSTER_NAME:?}" --robust --auto-approve; then
+      if ./gcluster destroy "${CLUSTER_NAME}" --download-dependencies --robust --auto-approve; then
+        destroy_ok="true"
         break
       fi
       echo "gcluster destroy retry ${attempt} failed; waiting 15s before retrying..." >&2
@@ -172,8 +227,12 @@ else
   echo "Deployment directory cluster-toolkit/${CLUSTER_NAME} not found. Checking for live GKE cluster..." >&2
   if gcloud container clusters describe "${CLUSTER_NAME}" --location="${REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
     start_anp_fw_watcher
-    delete_gke_cluster_with_gcloud
+    if delete_gke_cluster_with_gcloud; then
+      destroy_ok="true"
+    fi
     stop_anp_fw_watcher
+  else
+    destroy_ok="true"
   fi
 fi
 
@@ -235,11 +294,64 @@ for sa in "${CLUSTER_NAME}-gke-np-sa@${PROJECT_ID}.iam.gserviceaccount.com" \
   fi
 done
 
-if gcloud storage buckets describe "gs://${BUCKET_NAME}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
-# [START hypercomputer_gpu_train_qwen_megatron_gke_tf_bucket_cleanup]
-gcloud storage rm --recursive "gs://${BUCKET_NAME:?}"
-# [END hypercomputer_gpu_train_qwen_megatron_gke_tf_bucket_cleanup]
+# Fail-closed gate: never delete Terraform state if gcluster destroy failed or the cluster/VPC remains.
+if [[ "${destroy_ok}" != "true" ]] || \
+   gcloud container clusters describe "${CLUSTER_NAME}" --location="${REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1 || \
+   gcloud compute networks describe "${CLUSTER_NAME}-net-0" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+  echo "Error: infrastructure teardown did not complete cleanly. Preserving Terraform state bucket gs://${BUCKET_NAME} so you can fix any blocking errors and retry gcluster destroy." >&2
+  exit 1
 fi
+
+# [START hypercomputer_gpu_train_qwen_megatron_gke_tf_bucket_cleanup]
+type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
+  local _f="${HOME}/.config/aihypercomputer/${1}.env"
+  [ -f "${_f}" ] && . "${_f}"
+  [ "${AIHC_ENV_OK:-}" = "1" ] || { printf 'Error: environment not initialized. Run Step 1 (Set up your environment variables) first.\n' >&2; return 1; }
+}
+
+_aihc_cleanup_buckets() {
+  _aihc_require_env "prt-cuj-005" || return 1
+  if gcloud container clusters describe "${CLUSTER_NAME}" \
+    --region="${REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+    printf 'Error: cluster "%s" still exists. Keeping Terraform state bucket gs://%s so you can retry gcluster destroy.\n' \
+      "${CLUSTER_NAME}" "${BUCKET_NAME}" >&2
+    return 1
+  fi
+  if [ -n "${CLUSTER_HASH:-}" ]; then
+    local _anp_rules _anp_subnets _anp_nets
+    _anp_rules="$(gcloud compute firewall-rules list --project="${PROJECT_ID}" \
+      --filter="network ~ gke-anp-${CLUSTER_HASH}" --format="value(name)" 2>/dev/null || true)"
+    if [ -n "${_anp_rules}" ]; then
+      printf '%s\n' "${_anp_rules}" | xargs gcloud compute firewall-rules delete --project="${PROJECT_ID}" --quiet || true
+    fi
+    _anp_subnets="$(gcloud compute networks subnets list --project="${PROJECT_ID}" --regions="${REGION}" \
+      --filter="network ~ gke-anp-${CLUSTER_HASH}" --format="value(name)" 2>/dev/null || true)"
+    if [ -n "${_anp_subnets}" ]; then
+      printf '%s\n' "${_anp_subnets}" | xargs gcloud compute networks subnets delete --region="${REGION}" --project="${PROJECT_ID}" --quiet || true
+    fi
+    _anp_nets="$(gcloud compute networks list --project="${PROJECT_ID}" \
+      --filter="name ~ gke-anp-${CLUSTER_HASH}" --format="value(name)" 2>/dev/null || true)"
+    if [ -n "${_anp_nets}" ]; then
+      printf '%s\n' "${_anp_nets}" | xargs gcloud compute networks delete --project="${PROJECT_ID}" --quiet || true
+    fi
+  fi
+  local _ctk_bucket
+  for _ctk_bucket in "${TRAINING_BUCKET:-}" "${CHECKPOINT_BUCKET:-}"; do
+    if [ -n "${_ctk_bucket}" ] && \
+       gcloud storage buckets describe "gs://${_ctk_bucket}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+      gcloud storage rm --recursive "gs://${_ctk_bucket}" || return 1
+    fi
+  done
+  if gcloud storage buckets describe "gs://${BUCKET_NAME}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+    gcloud storage rm --recursive "gs://${BUCKET_NAME}" || return 1
+  fi
+  rm -f "${HOME}/.config/aihypercomputer/prt-cuj-005.env"
+}
+
+_aihc_cleanup_buckets
+# [END hypercomputer_gpu_train_qwen_megatron_gke_tf_bucket_cleanup]
+bucket_rc=$?
+[ "${bucket_rc}" -eq 0 ] || exit "${bucket_rc}"
 
 rm -rf cluster-toolkit pretrain_run1_node0.log pretrain_run1_node1.log
 echo "Cleanup completed."

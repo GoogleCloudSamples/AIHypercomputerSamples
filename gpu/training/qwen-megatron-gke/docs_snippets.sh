@@ -16,25 +16,47 @@
 
 # [START hypercomputer_gpu_train_qwen_megatron_gke_auth]
 gcloud auth login
-gcloud auth application-default login
 # [END hypercomputer_gpu_train_qwen_megatron_gke_auth]
 
+# [START hypercomputer_gpu_train_qwen_megatron_gke_auth_adc]
+gcloud auth application-default login
+# [END hypercomputer_gpu_train_qwen_megatron_gke_auth_adc]
+
+# [START hypercomputer_gpu_train_qwen_megatron_gke_auth_quota_project]
+type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
+  local _f="${HOME}/.config/aihypercomputer/${1}.env"
+  [ -f "${_f}" ] && . "${_f}"
+  [ "${AIHC_ENV_OK:-}" = "1" ] || { printf 'Error: run Step 1 (Set up your environment variables) first.\n' >&2; return 1; }
+}
+_aihc_require_env "prt-cuj-005" && \
+  gcloud auth application-default set-quota-project "${PROJECT_ID}"
+# [END hypercomputer_gpu_train_qwen_megatron_gke_auth_quota_project]
+
 # [START hypercomputer_gpu_train_qwen_megatron_gke_download_manifests]
-curl -fLO https://raw.githubusercontent.com/GoogleCloudSamples/AIHypercomputerSamples/main/gpu/training/qwen-megatron-gke/qwen3-data-prep.yaml
-curl -fLO https://raw.githubusercontent.com/GoogleCloudSamples/AIHypercomputerSamples/main/gpu/training/qwen-megatron-gke/qwen3-30b-a3b-pretrain-jobset.yaml
+SAMPLES_REF="${SAMPLES_REF:-main}"
+curl -fLO "https://raw.githubusercontent.com/GoogleCloudSamples/AIHypercomputerSamples/${SAMPLES_REF}/gpu/training/qwen-megatron-gke/qwen3-data-prep.yaml"
+curl -fLO "https://raw.githubusercontent.com/GoogleCloudSamples/AIHypercomputerSamples/${SAMPLES_REF}/gpu/training/qwen-megatron-gke/qwen3-30b-a3b-pretrain-jobset.yaml"
 # [END hypercomputer_gpu_train_qwen_megatron_gke_download_manifests]
 
 # Optional (run from the cluster-toolkit/ directory): Verify GPUDirect RDMA (gIB) bandwidth with the bundled 2-node NCCL test
 # [START hypercomputer_gpu_train_qwen_megatron_gke_nccl_test]
-kubectl create -f examples/gke-a4/nccl-jobset-example.yaml
-kubectl wait --for=condition=Completed jobset -l kueue.x-k8s.io/queue-name=a4 --timeout=600s
-kubectl logs -l batch.kubernetes.io/job-completion-index=0
-kubectl delete jobset -l kueue.x-k8s.io/queue-name=a4
+NCCL_JOBSET="$(kubectl create -f examples/gke-a4/nccl-jobset-example.yaml -o jsonpath='{.metadata.name}')" && \
+  kubectl wait --for=condition=Completed "jobset/${NCCL_JOBSET}" --timeout=600s && \
+  kubectl logs --tail=-1 -l "jobset.sigs.k8s.io/jobset-name=${NCCL_JOBSET},batch.kubernetes.io/job-completion-index=0"
 # [END hypercomputer_gpu_train_qwen_megatron_gke_nccl_test]
+
+# After inspecting the NCCL busbw output, delete the JobSet to release Kueue quota
+# [START hypercomputer_gpu_train_qwen_megatron_gke_nccl_cleanup]
+if [ -n "${NCCL_JOBSET:-}" ]; then
+  kubectl delete "jobset/${NCCL_JOBSET}" --ignore-not-found
+else
+  kubectl delete jobset -l kueue.x-k8s.io/queue-name=a4 --ignore-not-found
+fi
+# [END hypercomputer_gpu_train_qwen_megatron_gke_nccl_cleanup]
 
 # Stream live per-iteration loss and throughput logs on global Rank 15 (use index=0 for checkpoint save progress)
 # [START hypercomputer_gpu_train_qwen_megatron_gke_pretrain_logs_live]
-kubectl logs -f -l jobset.sigs.k8s.io/jobset-name=qwen3-30b-a3b,batch.kubernetes.io/job-completion-index=1 -c megatron-bridge
+kubectl logs -f --tail=-1 -l jobset.sigs.k8s.io/jobset-name=qwen3-30b-a3b,batch.kubernetes.io/job-completion-index=1 -c megatron-bridge
 # [END hypercomputer_gpu_train_qwen_megatron_gke_pretrain_logs_live]
 
 # Stream live Node 0 logs while waiting for checkpoint resumption
