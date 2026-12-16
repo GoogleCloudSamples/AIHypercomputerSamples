@@ -230,7 +230,7 @@ type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
   [ "${AIHC_ENV_OK:-}" = "1" ] || { printf 'Error: environment not initialized. Run Step 1 (Set up your environment variables) first.\n' >&2; return 1; }
 }
 if _aihc_require_env "pt-cuj-003-qwen"; then
-  gcloud storage ls "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/max-text-format/"
+  gcloud storage ls -r "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/max-text-format/"
 fi
 # [END hypercomputer_tpu_tune_qwen3_30b_rl_verify_converted_model]
 
@@ -307,7 +307,7 @@ if _aihc_require_env "pt-cuj-003-qwen"; then
     printf 'Error: RUN_NAME is unset. Export RUN_NAME from your completed training run first.\n' >&2
     false
   else
-    gcloud storage ls "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/trained/${RUN_NAME}/checkpoints/actor/"
+    gcloud storage ls -r "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/trained/${RUN_NAME}/checkpoints/actor/"
   fi
 fi
 # [END hypercomputer_tpu_tune_qwen3_30b_rl_verify_training_checkpoints]
@@ -348,7 +348,7 @@ if _aihc_require_env "pt-cuj-003-qwen"; then
     printf 'Error: RUN_NAME is unset. Export RUN_NAME from your completed training run first.\n' >&2
     false
   else
-    gcloud storage ls -l --readable-sizes "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/hf-trained/${RUN_NAME}/"
+    gcloud storage ls -r -l --readable-sizes "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/hf-trained/${RUN_NAME}/"
   fi
 fi
 # [END hypercomputer_tpu_tune_qwen3_30b_rl_verify_hf_weights]

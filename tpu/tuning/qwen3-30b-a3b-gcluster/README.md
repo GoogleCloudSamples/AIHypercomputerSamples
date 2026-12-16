@@ -100,8 +100,8 @@ To verify that the workload ran successfully:
 3. Verify that the training checkpoints and converted Hugging Face model files are generated in your Cloud Storage bucket:
 
    ```bash
-   gcloud storage ls "gs://${GCS_BUCKET}/${MODEL_NAME}/trained/${RUN_NAME}/checkpoints/actor/"
-   gcloud storage ls -l --readable-sizes "gs://${GCS_BUCKET}/${MODEL_NAME}/hf-trained/${RUN_NAME}/"
+   gcloud storage ls -r "gs://${GCS_BUCKET}/${MODEL_NAME}/trained/${RUN_NAME}/checkpoints/actor/"
+   gcloud storage ls -r -l --readable-sizes "gs://${GCS_BUCKET}/${MODEL_NAME}/hf-trained/${RUN_NAME}/"
    ```
 
 ## Clean up
