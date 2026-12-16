@@ -55,6 +55,7 @@ fi
 { [ "${AIHC_ENV_OK:-}" = "1" ] || . "${HOME}/.config/aihypercomputer/pt-cuj-008-standard.env"; } && \
   _aihc_require_env "pt-cuj-008-standard" && \
   SVC_NAME="$(kubectl get svc -n "${NAMESPACE}" -l "ray.io/cluster=b200-ray-cluster,ray.io/node-type=head" -o jsonpath='{.items[0].metadata.name}')" && \
+  { [ -n "${SVC_NAME}" ] || { printf 'Error: Ray head service not found in namespace %s. Verify the RayCluster is running first.\n' "${NAMESPACE}" >&2; false; }; } && \
   echo "Ray head service name: ${SVC_NAME}"
 # [END hypercomputer_gpu_train_ray_verl_std_get_svc]
 
