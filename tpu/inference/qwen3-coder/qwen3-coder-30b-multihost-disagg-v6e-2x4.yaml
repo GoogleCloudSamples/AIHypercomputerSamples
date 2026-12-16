@@ -7,6 +7,7 @@ kind: StorageClass
 metadata:
   name: hyperdisk-balanced-tpu
 provisioner: pd.csi.storage.gke.io
+reclaimPolicy: Delete
 volumeBindingMode: WaitForFirstConsumer
 allowVolumeExpansion: true
 parameters:
@@ -69,6 +70,10 @@ spec:
           - key: "google.com/tpu"
             operator: "Exists"
             effect: "NoSchedule"
+          - key: "cloud.google.com/gke-spot"
+            operator: "Equal"
+            value: "true"
+            effect: "NoSchedule"
         containers:
           - name: sglang
             image: $SGLANG_IMAGE
@@ -121,7 +126,6 @@ spec:
                   secretKeyRef:
                     name: hf-secret
                     key: hf_api_token
-                    optional: true
             resources:
               requests:
                 cpu: "16"
@@ -163,6 +167,9 @@ spec:
           - name: model-cache
             ephemeral:
               volumeClaimTemplate:
+                metadata:
+                  labels:
+                    app: sglang-prefill
                 spec:
                   accessModes: ["ReadWriteOnce"]
                   storageClassName: hyperdisk-balanced-tpu
@@ -233,6 +240,10 @@ spec:
           - key: "google.com/tpu"
             operator: "Exists"
             effect: "NoSchedule"
+          - key: "cloud.google.com/gke-spot"
+            operator: "Equal"
+            value: "true"
+            effect: "NoSchedule"
         containers:
           - name: sglang
             image: $SGLANG_IMAGE
@@ -283,7 +294,6 @@ spec:
                   secretKeyRef:
                     name: hf-secret
                     key: hf_api_token
-                    optional: true
             resources:
               requests:
                 cpu: "16"
@@ -325,6 +335,9 @@ spec:
           - name: model-cache
             ephemeral:
               volumeClaimTemplate:
+                metadata:
+                  labels:
+                    app: sglang-decode
                 spec:
                   accessModes: ["ReadWriteOnce"]
                   storageClassName: hyperdisk-balanced-tpu
@@ -387,7 +400,6 @@ spec:
                 secretKeyRef:
                   name: hf-secret
                   key: hf_api_token
-                  optional: true
           ports:
             - containerPort: 8000
               name: http
@@ -408,7 +420,7 @@ spec:
               memory: 12Gi
 ---
 # ==============================================================================
-# SGLANG EXTERNAL SERVICE: Public / Client Endpoint for OpenAI-compatible Serving
+# SGLANG ROUTER SERVICE: Internal ClusterIP Service for OpenAI-compatible Serving (access via kubectl port-forward)
 # ==============================================================================
 apiVersion: v1
 kind: Service

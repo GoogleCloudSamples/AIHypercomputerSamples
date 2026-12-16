@@ -1,3 +1,4 @@
+#!/usr/bin/env bash
 #  Copyright 2026 Google LLC
 #
 #  Licensed under the Apache License, Version 2.0 (the "License");
@@ -14,67 +15,177 @@
 
 set -euo pipefail
 
-if [ "${TPU_TYPE}" == "v7x" ]; then
+TPU_TYPE="${TPU_TYPE:-v7x}"
+
+if [ "${TPU_TYPE}" = "v7x" ]; then
 # [START hypercomputer_tpu_infer_qwen3_coder_cleanup_workload]
-kubectl delete -f qwen3-coder-480b-multihost-disagg-v7x.yaml --ignore-not-found
-kubectl delete secret hf-secret --ignore-not-found
+_aihc_cleanup_workloads() {
+  local _pvcs _pvc _err=0
+  if ! kubectl cluster-info >/dev/null 2>&1; then
+    echo "Cluster is unreachable or already deleted; skipping Kubernetes workload cleanup."
+    return 0
+  fi
+  kubectl delete lws sglang-tpu-prefill sglang-tpu-decode --ignore-not-found || _err=1
+  kubectl delete deployment sglang-router --ignore-not-found || _err=1
+  kubectl delete service sglang-prefill-service sglang-decode-service sglang-service --ignore-not-found || _err=1
+  kubectl wait --for=delete pod -l 'app in (sglang-prefill,sglang-decode,sglang-router)' --timeout=300s 2>/dev/null || true
+  _pvcs="$(kubectl get pvc -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' 2>/dev/null | grep -E '^sglang-tpu-(prefill|decode)-' || true)"
+  if [ -n "${_pvcs}" ]; then
+    while IFS= read -r _pvc; do
+      [ -n "${_pvc}" ] || continue
+      echo "Waiting for ephemeral Hyperdisk PVC ${_pvc} to finish deleting..."
+      kubectl wait --for=delete "pvc/${_pvc}" --timeout=300s || _err=1
+    done <<EOF
+${_pvcs}
+EOF
+  fi
+  if [ "${_err}" -ne 0 ]; then
+    printf 'Error: ephemeral Hyperdisk PVCs did not finish deleting; verify with `kubectl get pvc` before deleting node pools to avoid orphaned disks.\n' >&2
+    return 1
+  fi
+  kubectl delete storageclass hyperdisk-balanced-tpu --ignore-not-found || _err=1
+  kubectl delete secret hf-secret --ignore-not-found || _err=1
+  return "${_err}"
+}
+_aihc_cleanup_workloads
 # [END hypercomputer_tpu_infer_qwen3_coder_cleanup_workload]
-elif [ "${TPU_TYPE}" == "v6e" ]; then
+elif [ "${TPU_TYPE}" = "v6e" ]; then
 # [START hypercomputer_tpu_infer_qwen3_coder_cleanup_workload_v6e]
-kubectl delete -f qwen3-coder-30b-multihost-disagg-v6e-2x4.yaml --ignore-not-found
-kubectl delete secret hf-secret --ignore-not-found
+_aihc_cleanup_workloads() {
+  local _pvcs _pvc _err=0
+  if ! kubectl cluster-info >/dev/null 2>&1; then
+    echo "Cluster is unreachable or already deleted; skipping Kubernetes workload cleanup."
+    return 0
+  fi
+  kubectl delete lws sglang-tpu-prefill sglang-tpu-decode --ignore-not-found || _err=1
+  kubectl delete deployment sglang-router --ignore-not-found || _err=1
+  kubectl delete service sglang-prefill-service sglang-decode-service sglang-service --ignore-not-found || _err=1
+  kubectl wait --for=delete pod -l 'app in (sglang-prefill,sglang-decode,sglang-router)' --timeout=300s 2>/dev/null || true
+  _pvcs="$(kubectl get pvc -o jsonpath='{range .items[*]}{.metadata.name}{"\n"}{end}' 2>/dev/null | grep -E '^sglang-tpu-(prefill|decode)-' || true)"
+  if [ -n "${_pvcs}" ]; then
+    while IFS= read -r _pvc; do
+      [ -n "${_pvc}" ] || continue
+      echo "Waiting for ephemeral Hyperdisk PVC ${_pvc} to finish deleting..."
+      kubectl wait --for=delete "pvc/${_pvc}" --timeout=300s || _err=1
+    done <<EOF
+${_pvcs}
+EOF
+  fi
+  if [ "${_err}" -ne 0 ]; then
+    printf 'Error: ephemeral Hyperdisk PVCs did not finish deleting; verify with `kubectl get pvc` before deleting node pools to avoid orphaned disks.\n' >&2
+    return 1
+  fi
+  kubectl delete storageclass hyperdisk-balanced-tpu --ignore-not-found || _err=1
+  kubectl delete secret hf-secret --ignore-not-found || _err=1
+  return "${_err}"
+}
+_aihc_cleanup_workloads
 # [END hypercomputer_tpu_infer_qwen3_coder_cleanup_workload_v6e]
 else
-  echo "Unsupported TPU_TYPE: ${TPU_TYPE}"
+  echo "Unsupported TPU_TYPE: ${TPU_TYPE}" >&2
   exit 1
 fi
 
-echo "Waiting for any running GKE cluster operations to finish..."
-while gcloud container operations list --project="${PROJECT_ID}" --location="${REGION}" --filter="status=RUNNING AND targetLink:${CLUSTER_NAME}" --format="value(name)" 2>/dev/null | grep -q .; do
-  sleep 10
-done
+if [ "${AIHC_ENV_OK:-}" != "1" ] && [ -f "${HOME}/.config/aihypercomputer/i-cuj-004-${TPU_TYPE}.env" ]; then
+  . "${HOME}/.config/aihypercomputer/i-cuj-004-${TPU_TYPE}.env"
+fi
 
-if [ "${TPU_TYPE}" == "v7x" ]; then
+if [ -n "${PROJECT_ID:-}" ] && [ -n "${REGION:-}" ] && [ -n "${CLUSTER_NAME:-}" ]; then
+  echo "Waiting for any running GKE cluster operations to finish..."
+  while gcloud container operations list --project="${PROJECT_ID}" --location="${REGION}" --filter="status=RUNNING AND targetLink:${CLUSTER_NAME}" --format="value(name)" 2>/dev/null | grep -q .; do
+    sleep 10
+  done
+fi
+
+if [ "${TPU_TYPE}" = "v7x" ]; then
 # [START hypercomputer_tpu_infer_qwen3_coder_cleanup_cluster]
-gcloud container node-pools delete tpu7x-pool-0 \
-    --cluster="${CLUSTER_NAME}" \
-    --location="${REGION}" \
-    --project="${PROJECT_ID}" \
-    --quiet
-
-gcloud container node-pools delete tpu7x-pool-1 \
-    --cluster="${CLUSTER_NAME}" \
-    --location="${REGION}" \
-    --project="${PROJECT_ID}" \
-    --quiet
-
-gcloud container clusters delete "${CLUSTER_NAME}" \
-    --location="${REGION}" \
-    --project="${PROJECT_ID}" \
-    --quiet
-
-gcloud compute resource-policies delete tpu7x-2x2x2-workload-policy \
-    --region="${REGION}" \
-    --project="${PROJECT_ID}" \
-    --quiet
+_aihc_require_env() {
+  local _f="${HOME}/.config/aihypercomputer/$1.env"
+  if [ "${AIHC_ENV_OK:-}" != "1" ] && [ -f "${_f}" ]; then . "${_f}"; fi
+  if [ "${AIHC_ENV_OK:-}" != "1" ]; then
+    printf 'Error: environment not initialized. Run Step 1 (Set up environment variables) first.\n' >&2
+    return 1
+  fi
+}
+_aihc_cleanup_cluster_v7x() {
+  local _err=0 _pool
+  export WORKLOAD_POLICY_NAME="${WORKLOAD_POLICY_NAME:-${CLUSTER_NAME}-2x2x2-policy}"
+  for _pool in tpu7x-pool-0 tpu7x-pool-1; do
+    if gcloud container node-pools describe "${_pool}" \
+        --cluster="${CLUSTER_NAME}" \
+        --location="${REGION}" \
+        --project="${PROJECT_ID}" >/dev/null 2>&1; then
+      gcloud container node-pools delete "${_pool}" \
+          --cluster="${CLUSTER_NAME}" \
+          --location="${REGION}" \
+          --project="${PROJECT_ID}" \
+          --quiet || _err=1
+    else
+      echo "Node pool ${_pool} not found; skipping."
+    fi
+  done
+  if gcloud container clusters describe "${CLUSTER_NAME}" \
+      --location="${REGION}" \
+      --project="${PROJECT_ID}" >/dev/null 2>&1; then
+    gcloud container clusters delete "${CLUSTER_NAME}" \
+        --location="${REGION}" \
+        --project="${PROJECT_ID}" \
+        --quiet || _err=1
+  else
+    echo "Cluster ${CLUSTER_NAME} not found; skipping."
+  fi
+  if gcloud compute resource-policies describe "${WORKLOAD_POLICY_NAME}" \
+      --region="${REGION}" \
+      --project="${PROJECT_ID}" >/dev/null 2>&1; then
+    gcloud compute resource-policies delete "${WORKLOAD_POLICY_NAME}" \
+        --region="${REGION}" \
+        --project="${PROJECT_ID}" \
+        --quiet || _err=1
+  else
+    echo "Workload policy ${WORKLOAD_POLICY_NAME} not found; skipping."
+  fi
+  return "${_err}"
+}
+_aihc_require_env "i-cuj-004-v7x" && _aihc_cleanup_cluster_v7x
 # [END hypercomputer_tpu_infer_qwen3_coder_cleanup_cluster]
-elif [ "${TPU_TYPE}" == "v6e" ]; then
+elif [ "${TPU_TYPE}" = "v6e" ]; then
 # [START hypercomputer_tpu_infer_qwen3_coder_cleanup_cluster_v6e]
-gcloud container node-pools delete tpu-v6e-pool-0 \
-    --cluster="${CLUSTER_NAME}" \
-    --location="${REGION}" \
-    --project="${PROJECT_ID}" \
-    --quiet
-
-gcloud container node-pools delete tpu-v6e-pool-1 \
-    --cluster="${CLUSTER_NAME}" \
-    --location="${REGION}" \
-    --project="${PROJECT_ID}" \
-    --quiet
-
-gcloud container clusters delete "${CLUSTER_NAME}" \
-    --location="${REGION}" \
-    --project="${PROJECT_ID}" \
-    --quiet
+_aihc_require_env() {
+  local _f="${HOME}/.config/aihypercomputer/$1.env"
+  if [ "${AIHC_ENV_OK:-}" != "1" ] && [ -f "${_f}" ]; then . "${_f}"; fi
+  if [ "${AIHC_ENV_OK:-}" != "1" ]; then
+    printf 'Error: environment not initialized. Run Step 1 (Set up environment variables) first.\n' >&2
+    return 1
+  fi
+}
+_aihc_cleanup_cluster_v6e() {
+  local _err=0 _pool
+  for _pool in tpu-v6e-pool-0 tpu-v6e-pool-1; do
+    if gcloud container node-pools describe "${_pool}" \
+        --cluster="${CLUSTER_NAME}" \
+        --location="${REGION}" \
+        --project="${PROJECT_ID}" >/dev/null 2>&1; then
+      gcloud container node-pools delete "${_pool}" \
+          --cluster="${CLUSTER_NAME}" \
+          --location="${REGION}" \
+          --project="${PROJECT_ID}" \
+          --quiet || _err=1
+    else
+      echo "Node pool ${_pool} not found; skipping."
+    fi
+  done
+  if gcloud container clusters describe "${CLUSTER_NAME}" \
+      --location="${REGION}" \
+      --project="${PROJECT_ID}" >/dev/null 2>&1; then
+    gcloud container clusters delete "${CLUSTER_NAME}" \
+        --location="${REGION}" \
+        --project="${PROJECT_ID}" \
+        --quiet || _err=1
+  else
+    echo "Cluster ${CLUSTER_NAME} not found; skipping."
+  fi
+  return "${_err}"
+}
+_aihc_require_env "i-cuj-004-v6e" && _aihc_cleanup_cluster_v6e
 # [END hypercomputer_tpu_infer_qwen3_coder_cleanup_cluster_v6e]
 fi
