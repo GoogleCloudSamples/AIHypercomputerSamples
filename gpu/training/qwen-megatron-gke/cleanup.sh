@@ -327,40 +327,61 @@ type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
 
 _aihc_cleanup_buckets() {
   _aihc_require_env "prt-cuj-005" || return 1
-  if gcloud container clusters describe "${CLUSTER_NAME}" \
-    --region="${REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+  local _desc_err="" _cleanup_err=0
+  if _desc_err="$(gcloud container clusters describe "${CLUSTER_NAME}" \
+    --region="${REGION}" --project="${PROJECT_ID}" 2>&1 >/dev/null)"; then
     printf 'Error: cluster "%s" still exists. Keeping Terraform state bucket gs://%s so you can retry gcluster destroy.\n' \
       "${CLUSTER_NAME}" "${BUCKET_NAME}" >&2
     return 1
+  else
+    case "${_desc_err}" in
+      *404*|*NOT_FOUND*|*"not found"*|*"Not found"*|*"does not exist"*) ;;
+      *)
+        printf 'Error checking cluster "%s"; keeping Terraform state bucket gs://%s:\n%s\n' \
+          "${CLUSTER_NAME}" "${BUCKET_NAME}" "${_desc_err}" >&2
+        return 1
+        ;;
+    esac
   fi
   if [ -n "${CLUSTER_HASH:-}" ]; then
     local _anp_rules _anp_subnets _anp_nets
     _anp_rules="$(gcloud compute firewall-rules list --project="${PROJECT_ID}" \
       --filter="network ~ gke-anp-${CLUSTER_HASH}" --format="value(name)" 2>/dev/null || true)"
     if [ -n "${_anp_rules}" ]; then
-      printf '%s\n' "${_anp_rules}" | xargs gcloud compute firewall-rules delete --project="${PROJECT_ID}" --quiet || true
+      printf '%s\n' "${_anp_rules}" | xargs gcloud compute firewall-rules delete --project="${PROJECT_ID}" --quiet || _cleanup_err=1
     fi
     _anp_subnets="$(gcloud compute networks subnets list --project="${PROJECT_ID}" --regions="${REGION}" \
       --filter="network ~ gke-anp-${CLUSTER_HASH}" --format="value(name)" 2>/dev/null || true)"
     if [ -n "${_anp_subnets}" ]; then
-      printf '%s\n' "${_anp_subnets}" | xargs gcloud compute networks subnets delete --region="${REGION}" --project="${PROJECT_ID}" --quiet || true
+      printf '%s\n' "${_anp_subnets}" | xargs gcloud compute networks subnets delete --region="${REGION}" --project="${PROJECT_ID}" --quiet || _cleanup_err=1
     fi
     _anp_nets="$(gcloud compute networks list --project="${PROJECT_ID}" \
       --filter="name ~ gke-anp-${CLUSTER_HASH}" --format="value(name)" 2>/dev/null || true)"
     if [ -n "${_anp_nets}" ]; then
-      printf '%s\n' "${_anp_nets}" | xargs gcloud compute networks delete --project="${PROJECT_ID}" --quiet || true
+      printf '%s\n' "${_anp_nets}" | xargs gcloud compute networks delete --project="${PROJECT_ID}" --quiet || _cleanup_err=1
     fi
   fi
   local _ctk_bucket
   for _ctk_bucket in "${TRAINING_BUCKET:-}" "${CHECKPOINT_BUCKET:-}"; do
-    if [ -n "${_ctk_bucket}" ] && \
-       gcloud storage buckets describe "gs://${_ctk_bucket}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
-      gcloud storage rm --recursive "gs://${_ctk_bucket}" || return 1
+    [ -n "${_ctk_bucket}" ] || continue
+    if _desc_err="$(gcloud storage buckets describe "gs://${_ctk_bucket}" --project="${PROJECT_ID}" 2>&1 >/dev/null)"; then
+      gcloud storage rm --recursive "gs://${_ctk_bucket}" || _cleanup_err=1
+    else
+      case "${_desc_err}" in
+        *404*|*NOT_FOUND*|*"not found"*|*"Not found"*|*"does not exist"*) ;;
+        *) printf 'Error checking bucket gs://%s:\n%s\n' "${_ctk_bucket}" "${_desc_err}" >&2; _cleanup_err=1 ;;
+      esac
     fi
   done
-  if gcloud storage buckets describe "gs://${BUCKET_NAME}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
-    gcloud storage rm --recursive "gs://${BUCKET_NAME}" || return 1
+  if _desc_err="$(gcloud storage buckets describe "gs://${BUCKET_NAME}" --project="${PROJECT_ID}" 2>&1 >/dev/null)"; then
+    gcloud storage rm --recursive "gs://${BUCKET_NAME}" || _cleanup_err=1
+  else
+    case "${_desc_err}" in
+      *404*|*NOT_FOUND*|*"not found"*|*"Not found"*|*"does not exist"*) ;;
+      *) printf 'Error checking bucket gs://%s:\n%s\n' "${BUCKET_NAME}" "${_desc_err}" >&2; _cleanup_err=1 ;;
+    esac
   fi
+  [ "${_cleanup_err}" -eq 0 ] || return 1
   rm -f "${HOME}/.config/aihypercomputer/prt-cuj-005.env"
 }
 
