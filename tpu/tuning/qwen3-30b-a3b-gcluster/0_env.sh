@@ -15,11 +15,11 @@
 # limitations under the License.
 
 # [START hypercomputer_tpu_tune_qwen3_30b_rl_env_v2]
-export PROJECT="YOUR_PROJECT_ID"
-export REGION="YOUR_REGION"
-export ZONE="YOUR_ZONE"
-export CLUSTER_NAME="YOUR_CLUSTER_NAME"
-export GCS_BUCKET="YOUR_BUCKET_NAME"
+export PROJECT="YOUR_PROJECT_ID" # e.g., my-gcp-project
+export REGION="YOUR_REGION" # e.g., us-central1
+export ZONE="YOUR_ZONE" # e.g., us-central1-b
+export CLUSTER_NAME="YOUR_CLUSTER_NAME" # e.g., qwen3-rl
+export GCS_BUCKET="YOUR_BUCKET_NAME" # e.g., my-qwen3-rl-bucket
 export CLOUD_IMAGE_NAME="us-docker.pkg.dev/cloud-tpu-images/maxtext-images/tpu_post_training:0.2.4"
 export COMPUTE_TYPE="ct6e-standard-4t"
 export TOPOLOGY="4x8"

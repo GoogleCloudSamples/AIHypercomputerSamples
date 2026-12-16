@@ -377,17 +377,34 @@ if _aihc_require_env "pt-cuj-003-qwen"; then
   fi
 
   # Delete any dangling Cluster Toolkit service accounts left after destroy
+  _cleanup_err=0
   for _sa in "${CLUSTER_NAME}-gke-wl-sa" "${CLUSTER_NAME}-gke-np-sa"; do
     _sa_email="${_sa}@${PROJECT:?}.iam.gserviceaccount.com"
-    if gcloud iam service-accounts describe "${_sa_email}" --project="${PROJECT:?}" >/dev/null 2>&1; then
-      gcloud iam service-accounts delete "${_sa_email}" --project="${PROJECT:?}" --quiet
+    if _desc_err="$(gcloud iam service-accounts describe "${_sa_email}" --project="${PROJECT:?}" 2>&1 >/dev/null)"; then
+      gcloud iam service-accounts delete "${_sa_email}" --project="${PROJECT:?}" --quiet || _cleanup_err=1
+    else
+      case "${_desc_err}" in
+        *404*|*NOT_FOUND*|*"not found"*|*"Not found"*|*"does not exist"*) ;;
+        *) printf 'Error checking service account %s:\n%s\n' "${_sa_email}" "${_desc_err}" >&2; _cleanup_err=1 ;;
+      esac
     fi
   done
 
   # Verify the cluster is deleted before removing local Terraform state
-  if gcloud container clusters describe "${CLUSTER_NAME:?}" --location="${REGION:?}" --project="${PROJECT:?}" >/dev/null 2>&1 \
-    || gcloud container clusters describe "${CLUSTER_NAME:?}" --location="${ZONE:?}" --project="${PROJECT:?}" >/dev/null 2>&1; then
-    printf 'Warning: cluster %s still exists; preserving ./%s and .ghpc (Terraform state) so you can re-run ./gcluster destroy.\n' "${CLUSTER_NAME}" "${CLUSTER_NAME}" >&2
+  _cluster_present=0
+  for _loc in "${REGION:?}" "${ZONE:?}"; do
+    if _desc_err="$(gcloud container clusters describe "${CLUSTER_NAME:?}" --location="${_loc}" --project="${PROJECT:?}" 2>&1 >/dev/null)"; then
+      _cluster_present=1
+      break
+    else
+      case "${_desc_err}" in
+        *404*|*NOT_FOUND*|*"not found"*|*"Not found"*|*"does not exist"*) ;;
+        *) printf 'Error checking cluster %s in %s:\n%s\n' "${CLUSTER_NAME}" "${_loc}" "${_desc_err}" >&2; _cleanup_err=1 ;;
+      esac
+    fi
+  done
+  if [ "${_cluster_present}" -ne 0 ] || [ "${_cleanup_err}" -ne 0 ]; then
+    printf 'Warning: cluster %s may still exist or a cleanup check failed; preserving ./%s and .ghpc (Terraform state) so you can inspect errors and re-run ./gcluster destroy.\n' "${CLUSTER_NAME}" "${CLUSTER_NAME}" >&2
     false
   else
     rm -rf .ghpc "${CLUSTER_NAME:?}" gke-tpu-v6e-advanced.yaml gke-templates gcluster examples community \
