@@ -20,7 +20,7 @@ type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
   [ "${AIHC_ENV_OK:-}" = "1" ] || [ ! -f "${HOME}/.config/aihypercomputer/$1.env" ] || . "${HOME}/.config/aihypercomputer/$1.env"
   [ "${AIHC_ENV_OK:-}" = "1" ] || { printf 'Error: environment not initialized. Run Step 1 (Set up your environment variables) first.\n' >&2; return 1; }
 }
-_aihc_require_env "pt-cuj-003-qwen"
+_aihc_require_env "qwen3-30b-rl"
 
 echo "[$(date)] ==================== Installing Prerequisites ===================="
 # [START hypercomputer_tpu_tune_qwen3_30b_rl_install_dependencies_v2]
@@ -28,7 +28,7 @@ type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
   [ "${AIHC_ENV_OK:-}" = "1" ] || [ ! -f "${HOME}/.config/aihypercomputer/$1.env" ] || . "${HOME}/.config/aihypercomputer/$1.env"
   [ "${AIHC_ENV_OK:-}" = "1" ] || { printf 'Error: environment not initialized. Run Step 1 (Set up your environment variables) first.\n' >&2; return 1; }
 }
-if _aihc_require_env "pt-cuj-003-qwen"; then
+if _aihc_require_env "qwen3-30b-rl"; then
   _preflight_ok=1
   for _tool in gcloud kubectl curl tar python3; do
     if ! command -v "${_tool}" >/dev/null 2>&1; then

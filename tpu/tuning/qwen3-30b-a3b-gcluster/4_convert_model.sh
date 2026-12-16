@@ -20,7 +20,7 @@ type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
   [ "${AIHC_ENV_OK:-}" = "1" ] || [ ! -f "${HOME}/.config/aihypercomputer/$1.env" ] || . "${HOME}/.config/aihypercomputer/$1.env"
   [ "${AIHC_ENV_OK:-}" = "1" ] || { printf 'Error: environment not initialized. Run Step 1 (Set up your environment variables) first.\n' >&2; return 1; }
 }
-_aihc_require_env "pt-cuj-003-qwen"
+_aihc_require_env "qwen3-30b-rl"
 
 # Ensure JobSet and Kueue controllers are ready before workload submission
 kubectl wait --for=condition=Available --timeout=300s deployment/jobset-controller-manager -n jobset-system
@@ -32,7 +32,7 @@ type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
   [ "${AIHC_ENV_OK:-}" = "1" ] || [ ! -f "${HOME}/.config/aihypercomputer/$1.env" ] || . "${HOME}/.config/aihypercomputer/$1.env"
   [ "${AIHC_ENV_OK:-}" = "1" ] || { printf 'Error: environment not initialized. Run Step 1 (Set up your environment variables) first.\n' >&2; return 1; }
 }
-if _aihc_require_env "pt-cuj-003-qwen"; then
+if _aihc_require_env "qwen3-30b-rl"; then
   if ! kubectl get secret hf-secret >/dev/null 2>&1 || [ ! -f "./gke-templates/jobset.tmpl" ]; then
     printf 'Error: hf-secret or ./gke-templates/jobset.tmpl is missing. Run Step 1 of "Convert the model to MaxText format" first.\n' >&2
     false

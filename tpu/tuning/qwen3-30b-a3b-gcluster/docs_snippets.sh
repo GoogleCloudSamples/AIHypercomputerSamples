@@ -24,7 +24,7 @@ type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
   [ "${AIHC_ENV_OK:-}" = "1" ] || [ ! -f "${HOME}/.config/aihypercomputer/$1.env" ] || . "${HOME}/.config/aihypercomputer/$1.env"
   [ "${AIHC_ENV_OK:-}" = "1" ] || { printf 'Error: environment not initialized. Run Step 1 (Set up your environment variables) first.\n' >&2; return 1; }
 }
-if _aihc_require_env "pt-cuj-003-qwen"; then
+if _aihc_require_env "qwen3-30b-rl"; then
   gcloud auth login --no-launch-browser
   gcloud auth application-default login --no-launch-browser
   gcloud config set project "${PROJECT:?}"
@@ -74,7 +74,7 @@ type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
   [ "${AIHC_ENV_OK:-}" = "1" ] || [ ! -f "${HOME}/.config/aihypercomputer/$1.env" ] || . "${HOME}/.config/aihypercomputer/$1.env"
   [ "${AIHC_ENV_OK:-}" = "1" ] || { printf 'Error: environment not initialized. Run Step 1 (Set up your environment variables) first.\n' >&2; return 1; }
 }
-if _aihc_require_env "pt-cuj-003-qwen"; then
+if _aihc_require_env "qwen3-30b-rl"; then
   # For non-demo environments, restrict API server access to your IP:
   # export AUTHORIZED_CIDR="$(curl -fsSL https://ifconfig.me)/32"
   AUTHORIZED_CIDR="${AUTHORIZED_CIDR:-0.0.0.0/0}"
@@ -97,7 +97,7 @@ type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
   [ "${AIHC_ENV_OK:-}" = "1" ] || [ ! -f "${HOME}/.config/aihypercomputer/$1.env" ] || . "${HOME}/.config/aihypercomputer/$1.env"
   [ "${AIHC_ENV_OK:-}" = "1" ] || { printf 'Error: environment not initialized. Run Step 1 (Set up your environment variables) first.\n' >&2; return 1; }
 }
-if _aihc_require_env "pt-cuj-003-qwen"; then
+if _aihc_require_env "qwen3-30b-rl"; then
   case "${HF_TOKEN:-}" in
     ""|YOUR_*|*[[:space:]]*)
       printf 'Error: HF_TOKEN is unset, contains whitespace, or uses an unreplaced placeholder. Export HF_TOKEN in this terminal first.\n' >&2
@@ -209,7 +209,7 @@ type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
   [ "${AIHC_ENV_OK:-}" = "1" ] || [ ! -f "${HOME}/.config/aihypercomputer/$1.env" ] || . "${HOME}/.config/aihypercomputer/$1.env"
   [ "${AIHC_ENV_OK:-}" = "1" ] || { printf 'Error: environment not initialized. Run Step 1 (Set up your environment variables) first.\n' >&2; return 1; }
 }
-if _aihc_require_env "pt-cuj-003-qwen"; then
+if _aihc_require_env "qwen3-30b-rl"; then
   if [ -f "${HOME}/.config/aihypercomputer/qwen3-30b-rl.run_state" ]; then
     # shellcheck disable=SC1090
     . "${HOME}/.config/aihypercomputer/qwen3-30b-rl.run_state"
@@ -231,7 +231,7 @@ type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
   [ "${AIHC_ENV_OK:-}" = "1" ] || [ ! -f "${HOME}/.config/aihypercomputer/$1.env" ] || . "${HOME}/.config/aihypercomputer/$1.env"
   [ "${AIHC_ENV_OK:-}" = "1" ] || { printf 'Error: environment not initialized. Run Step 1 (Set up your environment variables) first.\n' >&2; return 1; }
 }
-if _aihc_require_env "pt-cuj-003-qwen"; then
+if _aihc_require_env "qwen3-30b-rl"; then
   gcloud storage ls -r "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/max-text-format/"
 fi
 # [END hypercomputer_tpu_tune_qwen3_30b_rl_verify_converted_model]
@@ -241,7 +241,7 @@ type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
   [ "${AIHC_ENV_OK:-}" = "1" ] || [ ! -f "${HOME}/.config/aihypercomputer/$1.env" ] || . "${HOME}/.config/aihypercomputer/$1.env"
   [ "${AIHC_ENV_OK:-}" = "1" ] || { printf 'Error: environment not initialized. Run Step 1 (Set up your environment variables) first.\n' >&2; return 1; }
 }
-if _aihc_require_env "pt-cuj-003-qwen"; then
+if _aihc_require_env "qwen3-30b-rl"; then
   if [ -f "${HOME}/.config/aihypercomputer/qwen3-30b-rl.run_state" ]; then
     # shellcheck disable=SC1090
     . "${HOME}/.config/aihypercomputer/qwen3-30b-rl.run_state"
@@ -300,7 +300,7 @@ type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
   [ "${AIHC_ENV_OK:-}" = "1" ] || [ ! -f "${HOME}/.config/aihypercomputer/$1.env" ] || . "${HOME}/.config/aihypercomputer/$1.env"
   [ "${AIHC_ENV_OK:-}" = "1" ] || { printf 'Error: environment not initialized. Run Step 1 (Set up your environment variables) first.\n' >&2; return 1; }
 }
-if _aihc_require_env "pt-cuj-003-qwen"; then
+if _aihc_require_env "qwen3-30b-rl"; then
   if [ -z "${RUN_NAME:-}" ] && [ -f "${HOME}/.config/aihypercomputer/qwen3-30b-rl.run_state" ]; then
     # shellcheck disable=SC1090
     . "${HOME}/.config/aihypercomputer/qwen3-30b-rl.run_state"
@@ -319,7 +319,7 @@ type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
   [ "${AIHC_ENV_OK:-}" = "1" ] || [ ! -f "${HOME}/.config/aihypercomputer/$1.env" ] || . "${HOME}/.config/aihypercomputer/$1.env"
   [ "${AIHC_ENV_OK:-}" = "1" ] || { printf 'Error: environment not initialized. Run Step 1 (Set up your environment variables) first.\n' >&2; return 1; }
 }
-if _aihc_require_env "pt-cuj-003-qwen"; then
+if _aihc_require_env "qwen3-30b-rl"; then
   if [ -f "${HOME}/.config/aihypercomputer/qwen3-30b-rl.run_state" ]; then
     # shellcheck disable=SC1090
     . "${HOME}/.config/aihypercomputer/qwen3-30b-rl.run_state"
@@ -341,7 +341,7 @@ type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
   [ "${AIHC_ENV_OK:-}" = "1" ] || [ ! -f "${HOME}/.config/aihypercomputer/$1.env" ] || . "${HOME}/.config/aihypercomputer/$1.env"
   [ "${AIHC_ENV_OK:-}" = "1" ] || { printf 'Error: environment not initialized. Run Step 1 (Set up your environment variables) first.\n' >&2; return 1; }
 }
-if _aihc_require_env "pt-cuj-003-qwen"; then
+if _aihc_require_env "qwen3-30b-rl"; then
   if [ -z "${RUN_NAME:-}" ] && [ -f "${HOME}/.config/aihypercomputer/qwen3-30b-rl.run_state" ]; then
     # shellcheck disable=SC1090
     . "${HOME}/.config/aihypercomputer/qwen3-30b-rl.run_state"
@@ -360,24 +360,32 @@ type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
   [ "${AIHC_ENV_OK:-}" = "1" ] || [ ! -f "${HOME}/.config/aihypercomputer/$1.env" ] || . "${HOME}/.config/aihypercomputer/$1.env"
   [ "${AIHC_ENV_OK:-}" = "1" ] || { printf 'Error: environment not initialized. Run Step 1 (Set up your environment variables) first.\n' >&2; return 1; }
 }
-if _aihc_require_env "pt-cuj-003-qwen"; then
+if _aihc_require_env "qwen3-30b-rl"; then
+  _cleanup_err=0
   # Remove Kubernetes secret if the cluster is still reachable
   kubectl delete secret hf-secret --ignore-not-found 2>/dev/null || true
 
   # Destroy the Cluster Toolkit deployment
-  ./gcluster destroy "${CLUSTER_NAME:?}" --robust --auto-approve
+  ./gcluster destroy "${CLUSTER_NAME:?}" --robust --auto-approve || _cleanup_err=1
 
   # Delete your Cloud Storage bucket and any blueprint-created data/checkpoint buckets
-  _buckets="$(gcloud storage buckets list --project="${PROJECT:?}" --format="value(name)" 2>/dev/null \
-    | grep -E "^(training-data|checkpoint-data)-${CLUSTER_NAME}-|^${GCS_BUCKET:?}$" || true)"
-  if [ -n "${_buckets}" ]; then
-    printf '%s\n' "${_buckets}" | while IFS= read -r _bucket; do
-      [ -n "${_bucket}" ] && gcloud storage rm -r "gs://${_bucket}"
-    done
+  if _all_buckets="$(gcloud storage buckets list --project="${PROJECT:?}" --format="value(name)" 2>&1)"; then
+    _buckets="$(printf '%s\n' "${_all_buckets}" \
+      | grep -E "^(training-data|checkpoint-data)-${CLUSTER_NAME}-|^${GCS_BUCKET:?}$" || true)"
+    if [ -n "${_buckets}" ]; then
+      while IFS= read -r _bucket; do
+        [ -n "${_bucket}" ] || continue
+        gcloud storage rm -r "gs://${_bucket}" || _cleanup_err=1
+      done <<EOF
+${_buckets}
+EOF
+    fi
+  else
+    printf 'Error listing Cloud Storage buckets in project %s:\n%s\n' "${PROJECT}" "${_all_buckets}" >&2
+    _cleanup_err=1
   fi
 
   # Delete any dangling Cluster Toolkit service accounts left after destroy
-  _cleanup_err=0
   for _sa in "${CLUSTER_NAME}-gke-wl-sa" "${CLUSTER_NAME}-gke-np-sa"; do
     _sa_email="${_sa}@${PROJECT:?}.iam.gserviceaccount.com"
     if _desc_err="$(gcloud iam service-accounts describe "${_sa_email}" --project="${PROJECT:?}" 2>&1 >/dev/null)"; then
@@ -408,7 +416,7 @@ if _aihc_require_env "pt-cuj-003-qwen"; then
     false
   else
     rm -rf .ghpc "${CLUSTER_NAME:?}" gke-tpu-v6e-advanced.yaml gke-templates gcluster examples community \
-      "${HOME}/.config/aihypercomputer/pt-cuj-003-qwen.env" \
+      "${HOME}/.config/aihypercomputer/qwen3-30b-rl.env" \
       "${HOME}/.config/aihypercomputer/qwen3-30b-rl.run_state"
 
     # Confirm zero leftover clusters or tutorial buckets

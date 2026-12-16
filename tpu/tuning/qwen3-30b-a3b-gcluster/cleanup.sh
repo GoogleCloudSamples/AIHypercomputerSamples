@@ -17,9 +17,9 @@
 set -uo pipefail
 
 if [ -z "${PROJECT:-}" ] || [ -z "${CLUSTER_NAME:-}" ] || [ -z "${REGION:-}" ] || [ -z "${ZONE:-}" ]; then
-  if [ -f "${HOME}/.config/aihypercomputer/pt-cuj-003-qwen.env" ]; then
+  if [ -f "${HOME}/.config/aihypercomputer/qwen3-30b-rl.env" ]; then
     # shellcheck disable=SC1090
-    . "${HOME}/.config/aihypercomputer/pt-cuj-003-qwen.env"
+    . "${HOME}/.config/aihypercomputer/qwen3-30b-rl.env"
   fi
 fi
 
@@ -159,7 +159,7 @@ done
 if [ "${CLUSTER_REMAINS}" -eq 0 ]; then
   rm -rf .ghpc "${CLUSTER_NAME}" gcluster examples community gke-tpu-v6e-advanced.yaml gke-templates \
     gcluster_bundle_*.tgz \
-    "${HOME}/.config/aihypercomputer/pt-cuj-003-qwen.env" \
+    "${HOME}/.config/aihypercomputer/qwen3-30b-rl.env" \
     "${HOME}/.config/aihypercomputer/qwen3-30b-rl.run_state"
   echo "[$(date)] ==================== Resources cleaned up. ===================="
 else

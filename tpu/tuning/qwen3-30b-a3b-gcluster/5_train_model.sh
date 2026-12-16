@@ -20,7 +20,7 @@ type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
   [ "${AIHC_ENV_OK:-}" = "1" ] || [ ! -f "${HOME}/.config/aihypercomputer/$1.env" ] || . "${HOME}/.config/aihypercomputer/$1.env"
   [ "${AIHC_ENV_OK:-}" = "1" ] || { printf 'Error: environment not initialized. Run Step 1 (Set up your environment variables) first.\n' >&2; return 1; }
 }
-_aihc_require_env "pt-cuj-003-qwen"
+_aihc_require_env "qwen3-30b-rl"
 
 # Ensure JobSet and Kueue controllers are ready before workload submission
 kubectl wait --for=condition=Available --timeout=300s deployment/jobset-controller-manager -n jobset-system
@@ -32,8 +32,8 @@ type _aihc_require_env >/dev/null 2>&1 || _aihc_require_env() {
   [ "${AIHC_ENV_OK:-}" = "1" ] || [ ! -f "${HOME}/.config/aihypercomputer/$1.env" ] || . "${HOME}/.config/aihypercomputer/$1.env"
   [ "${AIHC_ENV_OK:-}" = "1" ] || { printf 'Error: environment not initialized. Run Step 1 (Set up your environment variables) first.\n' >&2; return 1; }
 }
-if _aihc_require_env "pt-cuj-003-qwen"; then
-  export RL_JOB_NAME="${RL_JOB_NAME:-qw-rl-$(date +%m%d%H%M%S)}"
+if _aihc_require_env "qwen3-30b-rl"; then
+  export RL_JOB_NAME="${RL_JOB_NAME:-rl-qw-$(date +%m%d%H%M%S)}"
   export RUN_NAME="${RUN_NAME:-${RL_JOB_NAME}}"
 
   if [ "$(printf '%s' "${RL_JOB_NAME}" | wc -c | tr -d '[:space:]')" -gt 22 ]; then

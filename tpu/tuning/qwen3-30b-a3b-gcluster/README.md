@@ -6,7 +6,7 @@ Note: This sample doesn't demonstrate how to prepare a dataset or serve the mode
 
 The scripts in this directory deploy the infrastructure and run the AI/ML workload on AI Hypercomputer. The sample uses Cluster Toolkit to provision a GKE cluster with a `v6e-32` (`ct6e-standard-4t`, `4x8` topology) TPU node pool, an `e2-standard-8` system node pool, and an `n4-standard-64` Pathways coordinator CPU node pool (`cpu-np`). It uses the prebuilt MaxText container image (`us-docker.pkg.dev/cloud-tpu-images/maxtext-images/tpu_post_training:0.2.4`), converts the model from Hugging Face to MaxText format, runs the GRPO RL workload with Pathways, and converts the trained checkpoint back to Hugging Face format. The sample includes the following files:
 
-* `0_env.sh`: Sets, validates, and persists non-secret environment variables (`~/.config/aihypercomputer/pt-cuj-003-qwen.env`, excluding `HF_TOKEN`).
+* `0_env.sh`: Sets, validates, and persists non-secret environment variables (`~/.config/aihypercomputer/qwen3-30b-rl.env`, excluding `HF_TOKEN`).
 * `1_prerequisites.sh`: Downloads the OS/architecture-appropriate Cluster Toolkit `gcluster` bundle (`v1.103.0`) and runs project, reservation, and Hugging Face token preflight checks.
 * `2_build_image.sh`: Creates the Cloud Storage bucket used for checkpoints and Pathways artifacts (uses the prebuilt `tpu_post_training:0.2.4` image; no Docker build required).
 * `3_setup_cluster.sh`: Copies and updates the `gke-tpu-v6e-advanced.yaml` blueprint, deploys the GKE cluster with `--download-dependencies`, configures `kubectl` and `gcluster job` defaults, stores `HF_TOKEN` in the `hf-secret` Kubernetes Secret, and patches `./gke-templates` for `secretKeyRef` and coordinator memory limits.
@@ -87,7 +87,7 @@ To verify that the workload ran successfully:
 1. Load the saved environment and run state (if checking from a new terminal), then inspect the training job status and logs:
 
    ```bash
-   source ~/.config/aihypercomputer/pt-cuj-003-qwen.env
+   source ~/.config/aihypercomputer/qwen3-30b-rl.env
    source ~/.config/aihypercomputer/qwen3-30b-rl.run_state
    ./gcluster job list
    kubectl logs -f \
