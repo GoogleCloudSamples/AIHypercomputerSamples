@@ -47,8 +47,13 @@ echo "[$(date)] ==================== Submitting the training job ${WORKLOAD_NAME
   --env=PYTHONUNBUFFERED=1 \
   --env=WORKERS_0_HOSTNAME=${WORKLOAD_NAME}-main-job-0-0.${WORKLOAD_NAME} \
   --env=JAX_PLATFORMS= \
-  --env="TORCHRUN_WORKLOAD_OVERRIDE=--training.steps=30 --dump-folder=/job-logs/${WORKLOAD_NAME} --metrics.save-tb-folder=tb --metrics.enable-tensorboard --debug.save-config-file=torchtitan_config.json --module=torchtitan.experiments.tpu.muse_glimmer --config=${CONFIG} ${EXTRA}" \
-  --command "torchrun --nnodes=${NNODES} --nproc_per_node=${NPROC_PER_NODE} --rdzv_backend=static --rdzv_endpoint=\${WORKERS_0_HOSTNAME}:29501 --node_rank=\${TPU_WORKER_ID} -m torchtitan.experiments.tpu.train \${TORCHRUN_WORKLOAD_OVERRIDE}"
+  --env="TORCHRUN_WORKLOAD_OVERRIDE=--training.steps=30 \
+  --dump-folder=/job-logs/${WORKLOAD_NAME} --metrics.save-tb-folder=tb \
+  --metrics.enable-tensorboard --debug.save-config-file=torchtitan_config.json \
+  --module=torchtitan.experiments.tpu.muse_glimmer --config=${CONFIG} ${EXTRA}" \
+  --command "torchrun --nnodes=${NNODES} --nproc_per_node=${NPROC_PER_NODE} \
+  --rdzv_backend=static --rdzv_endpoint=\${WORKERS_0_HOSTNAME}:29501 \
+  --node_rank=\${TPU_WORKER_ID} -m torchtitan.experiments.tpu.train \${TORCHRUN_WORKLOAD_OVERRIDE}"
 # [END hypercomputer_tpu_train_muse_glimmer_30b_submit_job]
 } <<< "Y"
 
