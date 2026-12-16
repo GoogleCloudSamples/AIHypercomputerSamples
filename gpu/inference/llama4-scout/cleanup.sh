@@ -50,10 +50,8 @@ wait_for_gke_operations() {
 
 echo "[$(date)] ==================== Deleting the model deployment and hf-secret ===================="
 if gcloud container clusters get-credentials "${CLUSTER_NAME}" --region="${REGION}" --project="${PROJECT_ID}" --quiet >/dev/null 2>&1; then
-    {
-        kubectl delete deployment vllm-llama4-deployment --ignore-not-found --request-timeout=30s
-        kubectl delete secret hf-secret --ignore-not-found --request-timeout=30s
-    } || true
+    kubectl delete deployment vllm-llama4-deployment --ignore-not-found --request-timeout=30s || true
+    kubectl delete secret hf-secret --ignore-not-found --request-timeout=30s || true
 else
     echo "Cluster '${CLUSTER_NAME}' does not exist or credentials could not be fetched. Skipping Kubernetes workload cleanup."
 fi
