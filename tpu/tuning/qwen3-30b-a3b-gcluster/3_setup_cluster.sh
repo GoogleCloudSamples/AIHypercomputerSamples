@@ -147,21 +147,21 @@ secret_env_js = (
 )
 if "name: hf-secret" not in js:
     old_block = (
-        "                {{- if or $.Env (and $.Verbose (or $.IsTPU $.IsGPU)) }}\n"
+        "                {" "{- if or $.Env (and $.Verbose (or $.IsTPU $.IsGPU)) }}\n"
         "                env:\n"
     )
     old_tail = (
-        "                {{- end }}\n"
-        "                {{- end }}\n"
-        "                {{- end }}\n"
-        "{{- if $.VolumeMountsYAML }}"
+        "                {" "{- end }}\n"
+        "                {" "{- end }}\n"
+        "                {" "{- end }}\n"
+        "{" "{- if $.VolumeMountsYAML }}"
     )
     if old_block not in js or old_tail not in js:
         raise SystemExit("Error: expected env block not found in gke-templates/jobset.tmpl")
     js = js.replace(old_block, "                env:\n" + secret_env_js, 1)
     js = js.replace(
         old_tail,
-        "                {{- end }}\n                {{- end }}\n{{- if $.VolumeMountsYAML }}",
+        "                {" "{- end }}\n                {" "{- end }}\n{" "{- if $.VolumeMountsYAML }}",
         1,
     )
     tmp = js_path.with_suffix(".tmpl.tmp")
@@ -189,7 +189,7 @@ if "name: hf-secret" not in pw:
 
 old_mem = (
     "            - name: workload-container\n"
-    "              image: {{.FullImageName}}\n"
+    "              image: {" "{.FullImageName}}\n"
     "              imagePullPolicy: Always\n"
     "              securityContext:\n"
     "                privileged: true\n"

@@ -36,7 +36,7 @@ if _aihc_require_env "pt-cuj-003-qwen"; then
   export RL_JOB_NAME="${RL_JOB_NAME:-qw-rl-$(date +%m%d%H%M%S)}"
   export RUN_NAME="${RUN_NAME:-${RL_JOB_NAME}}"
 
-  if [ "${#RL_JOB_NAME}" -gt 22 ]; then
+  if [ "$(printf '%s' "${RL_JOB_NAME}" | wc -c | tr -d '[:space:]')" -gt 22 ]; then
     printf 'Error: RL_JOB_NAME (%s) exceeds the 22-character Pathways JobSet limit.\n' "${RL_JOB_NAME}" >&2
     false
   elif ! kubectl get secret hf-secret >/dev/null 2>&1 || [ ! -f "./gke-templates/pathways_jobset.tmpl" ]; then
