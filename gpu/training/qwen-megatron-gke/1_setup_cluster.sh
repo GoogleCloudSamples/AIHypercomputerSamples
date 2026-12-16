@@ -66,9 +66,17 @@ _aihc_preflight() {
     fi
 
     local _res_base="${RESERVATION_NAME%%/*}"
-    if ! gcloud compute reservations describe "${_res_base}" --zone="${ZONE}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
-      printf 'Error: reservation "%s" not found in zone "%s" (project "%s").\n' "${_res_base}" "${ZONE}" "${PROJECT_ID}" >&2
-      printf '  If using Spot VMs or Flex-start instead of a specific reservation, update examples/gke-a4/gke-a4-deployment.yaml before deploying.\n' >&2
+    local _res_err=""
+    if ! _res_err="$(gcloud compute reservations describe "${_res_base}" --zone="${ZONE}" --project="${PROJECT_ID}" 2>&1 >/dev/null)"; then
+      case "${_res_err}" in
+        *403*|*PERMISSION_DENIED*|*permission*)
+          printf 'Error: missing permission to inspect reservation "%s" in zone "%s" (project "%s"); grant roles/compute.viewer (compute.reservations.get).\n%s\n' "${_res_base}" "${ZONE}" "${PROJECT_ID}" "${_res_err}" >&2
+          ;;
+        *)
+          printf 'Error: reservation "%s" not found in zone "%s" (project "%s").\n%s\n' "${_res_base}" "${ZONE}" "${PROJECT_ID}" "${_res_err}" >&2
+          printf '  If using Spot VMs or Flex-start instead of a specific reservation, update examples/gke-a4/gke-a4-deployment.yaml before deploying.\n' >&2
+          ;;
+      esac
       _err=1
     else
       case "${RESERVATION_NAME}" in

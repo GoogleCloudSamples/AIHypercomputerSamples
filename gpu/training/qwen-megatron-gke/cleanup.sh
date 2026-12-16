@@ -69,15 +69,31 @@ _aihc_workload_cleanup() {
     printf 'Cluster "%s" is not reachable; skipping kubectl workload deletion.\n' "${CLUSTER_NAME}" >&2
   fi
   _aihc_persist_vars "prt-cuj-005" CLUSTER_HASH TRAINING_BUCKET CHECKPOINT_BUCKET
+  local _cleanup_err=0 _prefix _ls_err
+  local _prefixes=()
   if [ -n "${TRAINING_BUCKET:-}" ]; then
-    gcloud storage rm --recursive "gs://${TRAINING_BUCKET}/dataset" "gs://${TRAINING_BUCKET}/tokenizer" 2>/dev/null || true
+    _prefixes+=("gs://${TRAINING_BUCKET}/dataset" "gs://${TRAINING_BUCKET}/tokenizer")
   fi
   if [ -n "${CHECKPOINT_BUCKET:-}" ]; then
     if [ -n "${RUN_NAME:-}" ]; then
-      gcloud storage rm --recursive "gs://${CHECKPOINT_BUCKET}/${RUN_NAME}" 2>/dev/null || true
+      _prefixes+=("gs://${CHECKPOINT_BUCKET}/${RUN_NAME}")
     fi
-    gcloud storage rm --recursive "gs://${CHECKPOINT_BUCKET}/qwen3-30b-a3b" "gs://${CHECKPOINT_BUCKET}/data-cache" "gs://${CHECKPOINT_BUCKET}/tb-logs" 2>/dev/null || true
+    _prefixes+=("gs://${CHECKPOINT_BUCKET}/qwen3-30b-a3b" "gs://${CHECKPOINT_BUCKET}/data-cache" "gs://${CHECKPOINT_BUCKET}/tb-logs")
   fi
+  for _prefix in ${_prefixes[@]+"${_prefixes[@]}"}; do
+    if _ls_err="$(gcloud storage ls "${_prefix}" 2>&1 >/dev/null)"; then
+      gcloud storage rm --recursive "${_prefix}" || _cleanup_err=1
+    else
+      case "${_ls_err}" in
+        *matched\ no\ objects*|*One\ or\ more\ URLs\ matched\ no*|*not\ found*|*404*) ;;
+        *)
+          printf 'Warning: failed to inspect %s before cleanup:\n%s\n' "${_prefix}" "${_ls_err}" >&2
+          _cleanup_err=1
+          ;;
+      esac
+    fi
+  done
+  [ "${_cleanup_err}" -eq 0 ] || return 1
 }
 
 _aihc_workload_cleanup
