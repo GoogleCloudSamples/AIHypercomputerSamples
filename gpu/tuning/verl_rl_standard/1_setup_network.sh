@@ -128,13 +128,11 @@ _create_rdma_subnets() {
       echo "Subnet ${RDMA_NETWORK_PREFIX}-sub-${n} already exists."
     fi
   done
-  if [ "${#pids[@]}" -gt 0 ]; then
-    for pid in "${pids[@]}"; do
-      if ! wait "${pid}"; then
-        failed=1
-      fi
-    done
-  fi
+  for pid in ${pids[@]+"${pids[@]}"}; do
+    if ! wait "${pid}"; then
+      failed=1
+    fi
+  done
   if [ "${failed}" -ne 0 ]; then
     echo "Error: One or more RDMA subnets failed to create." >&2
     return 1
