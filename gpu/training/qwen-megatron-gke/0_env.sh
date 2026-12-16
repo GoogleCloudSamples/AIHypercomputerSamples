@@ -60,7 +60,7 @@ _aihc_init_env() {
     case "${_cur_cluster}" in
       pkb-*-cluster) _cur_cluster="${_cur_cluster%-cluster}" ;;
     esac
-    if [ "${#_cur_cluster}" -gt "${max_cluster_len}" ]; then
+    if [ "$(printf '%s' "${_cur_cluster}" | wc -c | tr -d '[:space:]')" -gt "${max_cluster_len}" ]; then
       _cur_cluster="$(printf '%s' "${_cur_cluster}" | cut -c1-"${max_cluster_len}" | sed 's/-*$//')"
     fi
     if [ -n "${_cur_cluster}" ]; then
@@ -95,7 +95,7 @@ _aihc_init_env() {
 
   if [ -n "${cluster_var}" ]; then
     _val="$(printenv "${cluster_var}" 2>/dev/null || true)"
-    if [ -n "${_val}" ] && [ "${#_val}" -gt "${max_cluster_len}" ]; then
+    if [ -n "${_val}" ] && [ "$(printf '%s' "${_val}" | wc -c | tr -d '[:space:]')" -gt "${max_cluster_len}" ]; then
       printf 'Error: %s (%s) exceeds the %s-character limit.\n' "${cluster_var}" "${_val}" "${max_cluster_len}" >&2
       _err=1
     fi
