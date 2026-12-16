@@ -108,41 +108,65 @@ _aihc_require_env() {
   fi
 }
 _aihc_cleanup_cluster_v7x() {
-  local _err=0 _pool
+  local _err=0 _pool _desc_err
   export WORKLOAD_POLICY_NAME="${WORKLOAD_POLICY_NAME:-${CLUSTER_NAME}-2x2x2-policy}"
   for _pool in tpu7x-pool-0 tpu7x-pool-1; do
-    if gcloud container node-pools describe "${_pool}" \
+    if _desc_err="$(gcloud container node-pools describe "${_pool}" \
         --cluster="${CLUSTER_NAME}" \
         --location="${REGION}" \
-        --project="${PROJECT_ID}" >/dev/null 2>&1; then
+        --project="${PROJECT_ID}" 2>&1 >/dev/null)"; then
       gcloud container node-pools delete "${_pool}" \
           --cluster="${CLUSTER_NAME}" \
           --location="${REGION}" \
           --project="${PROJECT_ID}" \
           --quiet || _err=1
     else
-      echo "Node pool ${_pool} not found; skipping."
+      case "${_desc_err}" in
+        *404*|*NOT_FOUND*|*"not found"*|*"Not found"*|*"does not exist"*)
+          echo "Node pool ${_pool} not found; skipping."
+          ;;
+        *)
+          printf 'Error checking node pool %s:\n%s\n' "${_pool}" "${_desc_err}" >&2
+          _err=1
+          ;;
+      esac
     fi
   done
-  if gcloud container clusters describe "${CLUSTER_NAME}" \
+  if _desc_err="$(gcloud container clusters describe "${CLUSTER_NAME}" \
       --location="${REGION}" \
-      --project="${PROJECT_ID}" >/dev/null 2>&1; then
+      --project="${PROJECT_ID}" 2>&1 >/dev/null)"; then
     gcloud container clusters delete "${CLUSTER_NAME}" \
         --location="${REGION}" \
         --project="${PROJECT_ID}" \
         --quiet || _err=1
   else
-    echo "Cluster ${CLUSTER_NAME} not found; skipping."
+    case "${_desc_err}" in
+      *404*|*NOT_FOUND*|*"not found"*|*"Not found"*|*"does not exist"*)
+        echo "Cluster ${CLUSTER_NAME} not found; skipping."
+        ;;
+      *)
+        printf 'Error checking cluster %s:\n%s\n' "${CLUSTER_NAME}" "${_desc_err}" >&2
+        _err=1
+        ;;
+    esac
   fi
-  if gcloud compute resource-policies describe "${WORKLOAD_POLICY_NAME}" \
+  if _desc_err="$(gcloud compute resource-policies describe "${WORKLOAD_POLICY_NAME}" \
       --region="${REGION}" \
-      --project="${PROJECT_ID}" >/dev/null 2>&1; then
+      --project="${PROJECT_ID}" 2>&1 >/dev/null)"; then
     gcloud compute resource-policies delete "${WORKLOAD_POLICY_NAME}" \
         --region="${REGION}" \
         --project="${PROJECT_ID}" \
         --quiet || _err=1
   else
-    echo "Workload policy ${WORKLOAD_POLICY_NAME} not found; skipping."
+    case "${_desc_err}" in
+      *404*|*NOT_FOUND*|*"not found"*|*"Not found"*|*"does not exist"*)
+        echo "Workload policy ${WORKLOAD_POLICY_NAME} not found; skipping."
+        ;;
+      *)
+        printf 'Error checking workload policy %s:\n%s\n' "${WORKLOAD_POLICY_NAME}" "${_desc_err}" >&2
+        _err=1
+        ;;
+    esac
   fi
   return "${_err}"
 }
@@ -159,30 +183,46 @@ _aihc_require_env() {
   fi
 }
 _aihc_cleanup_cluster_v6e() {
-  local _err=0 _pool
+  local _err=0 _pool _desc_err
   for _pool in tpu-v6e-pool-0 tpu-v6e-pool-1; do
-    if gcloud container node-pools describe "${_pool}" \
+    if _desc_err="$(gcloud container node-pools describe "${_pool}" \
         --cluster="${CLUSTER_NAME}" \
         --location="${REGION}" \
-        --project="${PROJECT_ID}" >/dev/null 2>&1; then
+        --project="${PROJECT_ID}" 2>&1 >/dev/null)"; then
       gcloud container node-pools delete "${_pool}" \
           --cluster="${CLUSTER_NAME}" \
           --location="${REGION}" \
           --project="${PROJECT_ID}" \
           --quiet || _err=1
     else
-      echo "Node pool ${_pool} not found; skipping."
+      case "${_desc_err}" in
+        *404*|*NOT_FOUND*|*"not found"*|*"Not found"*|*"does not exist"*)
+          echo "Node pool ${_pool} not found; skipping."
+          ;;
+        *)
+          printf 'Error checking node pool %s:\n%s\n' "${_pool}" "${_desc_err}" >&2
+          _err=1
+          ;;
+      esac
     fi
   done
-  if gcloud container clusters describe "${CLUSTER_NAME}" \
+  if _desc_err="$(gcloud container clusters describe "${CLUSTER_NAME}" \
       --location="${REGION}" \
-      --project="${PROJECT_ID}" >/dev/null 2>&1; then
+      --project="${PROJECT_ID}" 2>&1 >/dev/null)"; then
     gcloud container clusters delete "${CLUSTER_NAME}" \
         --location="${REGION}" \
         --project="${PROJECT_ID}" \
         --quiet || _err=1
   else
-    echo "Cluster ${CLUSTER_NAME} not found; skipping."
+    case "${_desc_err}" in
+      *404*|*NOT_FOUND*|*"not found"*|*"Not found"*|*"does not exist"*)
+        echo "Cluster ${CLUSTER_NAME} not found; skipping."
+        ;;
+      *)
+        printf 'Error checking cluster %s:\n%s\n' "${CLUSTER_NAME}" "${_desc_err}" >&2
+        _err=1
+        ;;
+    esac
   fi
   return "${_err}"
 }

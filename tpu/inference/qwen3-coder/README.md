@@ -11,7 +11,7 @@ The scripts in this directory provision a GKE cluster with two multi-host TPU no
 * `qwen3-coder-480b-multihost-disagg-v7x.yaml` and `qwen3-coder-30b-multihost-disagg-v6e-2x4.yaml`: Defines the Kubernetes manifests for the `hyperdisk-balanced-tpu` StorageClass, the multi-host `sglang-tpu-prefill` and `sglang-tpu-decode` LeaderWorkerSets, the `sglang-router` Deployment, and their corresponding ClusterIP Services.
 * `2_run_inference.sh`: Substitutes the container image into the selected YAML manifest, applies it to the cluster, and waits for the prefill, decode, and router workloads to become available.
 * `*_validation.sh`: Forwards port `8000` from `sglang-service` and sends a test OpenAI-compatible `/v1/chat/completions` request to verify that the model is serving traffic.
-* `3_run_benchmark.sh`: Runs the `sglang.bench_serving` benchmark inside the `sglang-router` pod.
+* `3_run_benchmark.sh`: Runs the `sglang.benchmark.serving` benchmark inside the `sglang-router` pod.
 * `docs_snippets.sh`: Contains supplementary command snippets referenced in the documentation for downloading the manifest, streaming leader pod logs, and manual port-forwarding.
 * `cleanup.sh`: Terminates all created Kubernetes workloads, TPU node pools, the GKE cluster, and the workload placement policy.
 

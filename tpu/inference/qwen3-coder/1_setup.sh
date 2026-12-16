@@ -54,15 +54,23 @@ _aihc_require_env() {
   fi
 }
 _aihc_require_env "i-cuj-004-v7x" "i-cuj-004-v6e" && {
-  if gcloud container clusters describe "${CLUSTER_NAME}" \
+  if _desc_err="$(gcloud container clusters describe "${CLUSTER_NAME}" \
       --location="${REGION}" \
-      --project="${PROJECT_ID}" >/dev/null 2>&1; then
+      --project="${PROJECT_ID}" 2>&1 >/dev/null)"; then
     echo "Cluster ${CLUSTER_NAME} already exists; skipping creation."
   else
-    gcloud container clusters create "${CLUSTER_NAME}" \
-      --project="${PROJECT_ID}" \
-      --location="${REGION}" \
-      --machine-type=e2-standard-4
+    case "${_desc_err}" in
+      *404*|*NOT_FOUND*|*"not found"*|*"Not found"*|*"does not exist"*)
+        gcloud container clusters create "${CLUSTER_NAME}" \
+          --project="${PROJECT_ID}" \
+          --location="${REGION}" \
+          --machine-type=e2-standard-4
+        ;;
+      *)
+        printf 'Error checking cluster %s:\n%s\n' "${CLUSTER_NAME}" "${_desc_err}" >&2
+        false
+        ;;
+    esac
   fi
 }
 # [END hypercomputer_tpu_infer_qwen3_coder_create_cluster]
@@ -79,16 +87,24 @@ _aihc_require_env() {
 }
 _aihc_require_env "i-cuj-004-v7x" && {
   export WORKLOAD_POLICY_NAME="${WORKLOAD_POLICY_NAME:-${CLUSTER_NAME}-2x2x2-policy}"
-  if gcloud compute resource-policies describe "${WORKLOAD_POLICY_NAME}" \
+  if _desc_err="$(gcloud compute resource-policies describe "${WORKLOAD_POLICY_NAME}" \
       --region="${REGION}" \
-      --project="${PROJECT_ID}" >/dev/null 2>&1; then
+      --project="${PROJECT_ID}" 2>&1 >/dev/null)"; then
     echo "Workload policy ${WORKLOAD_POLICY_NAME} already exists; skipping creation."
   else
-    gcloud compute resource-policies create workload-policy "${WORKLOAD_POLICY_NAME}" \
-        --type=HIGH_THROUGHPUT \
-        --accelerator-topology=2x2x2 \
-        --project="${PROJECT_ID}" \
-        --region="${REGION}"
+    case "${_desc_err}" in
+      *404*|*NOT_FOUND*|*"not found"*|*"Not found"*|*"does not exist"*)
+        gcloud compute resource-policies create workload-policy "${WORKLOAD_POLICY_NAME}" \
+            --type=HIGH_THROUGHPUT \
+            --accelerator-topology=2x2x2 \
+            --project="${PROJECT_ID}" \
+            --region="${REGION}"
+        ;;
+      *)
+        printf 'Error checking workload policy %s:\n%s\n' "${WORKLOAD_POLICY_NAME}" "${_desc_err}" >&2
+        false
+        ;;
+    esac
   fi
 }
 # [END hypercomputer_tpu_infer_qwen3_coder_create_workload_policy]
@@ -105,28 +121,39 @@ _aihc_require_env() {
 }
 _aihc_require_env "i-cuj-004-v7x" && {
   export WORKLOAD_POLICY_NAME="${WORKLOAD_POLICY_NAME:-${CLUSTER_NAME}-2x2x2-policy}"
+  _err=0
   for _pool in tpu7x-pool-0 tpu7x-pool-1; do
-    if gcloud container node-pools describe "${_pool}" \
+    if _desc_err="$(gcloud container node-pools describe "${_pool}" \
         --cluster="${CLUSTER_NAME}" \
         --location="${REGION}" \
-        --project="${PROJECT_ID}" >/dev/null 2>&1; then
+        --project="${PROJECT_ID}" 2>&1 >/dev/null)"; then
       echo "Node pool ${_pool} already exists; skipping creation."
     else
-      gcloud container node-pools create "${_pool}" \
-          --cluster="${CLUSTER_NAME}" \
-          --location="${REGION}" \
-          --node-locations="${ZONE}" \
-          --machine-type=tpu7x-standard-4t \
-          --placement-policy="${WORKLOAD_POLICY_NAME}" \
-          --project="${PROJECT_ID}" \
-          --reservation-affinity=none \
-          --enable-autoscaling \
-          --num-nodes=0 \
-          --min-nodes=0 \
-          --max-nodes=2 \
-          --flex-start
+      case "${_desc_err}" in
+        *404*|*NOT_FOUND*|*"not found"*|*"Not found"*|*"does not exist"*)
+          gcloud container node-pools create "${_pool}" \
+              --cluster="${CLUSTER_NAME}" \
+              --location="${REGION}" \
+              --node-locations="${ZONE}" \
+              --machine-type=tpu7x-standard-4t \
+              --placement-policy="${WORKLOAD_POLICY_NAME}" \
+              --project="${PROJECT_ID}" \
+              --reservation-affinity=none \
+              --enable-autoscaling \
+              --num-nodes=0 \
+              --min-nodes=0 \
+              --max-nodes=2 \
+              --flex-start || { _err=1; break; }
+          ;;
+        *)
+          printf 'Error checking node pool %s:\n%s\n' "${_pool}" "${_desc_err}" >&2
+          _err=1
+          break
+          ;;
+      esac
     fi
   done
+  [ "${_err}" -eq 0 ]
 }
 # [END hypercomputer_tpu_infer_qwen3_coder_create_nodepools_flex_start]
 elif [ "${USE_SPOT:-false}" = "true" ]; then
@@ -141,24 +168,35 @@ _aihc_require_env() {
 }
 _aihc_require_env "i-cuj-004-v7x" && {
   export WORKLOAD_POLICY_NAME="${WORKLOAD_POLICY_NAME:-${CLUSTER_NAME}-2x2x2-policy}"
+  _err=0
   for _pool in tpu7x-pool-0 tpu7x-pool-1; do
-    if gcloud container node-pools describe "${_pool}" \
+    if _desc_err="$(gcloud container node-pools describe "${_pool}" \
         --cluster="${CLUSTER_NAME}" \
         --location="${REGION}" \
-        --project="${PROJECT_ID}" >/dev/null 2>&1; then
+        --project="${PROJECT_ID}" 2>&1 >/dev/null)"; then
       echo "Node pool ${_pool} already exists; skipping creation."
     else
-      gcloud container node-pools create "${_pool}" \
-          --cluster="${CLUSTER_NAME}" \
-          --location="${REGION}" \
-          --node-locations="${ZONE}" \
-          --machine-type=tpu7x-standard-4t \
-          --num-nodes=2 \
-          --placement-policy="${WORKLOAD_POLICY_NAME}" \
-          --project="${PROJECT_ID}" \
-          --spot
+      case "${_desc_err}" in
+        *404*|*NOT_FOUND*|*"not found"*|*"Not found"*|*"does not exist"*)
+          gcloud container node-pools create "${_pool}" \
+              --cluster="${CLUSTER_NAME}" \
+              --location="${REGION}" \
+              --node-locations="${ZONE}" \
+              --machine-type=tpu7x-standard-4t \
+              --num-nodes=2 \
+              --placement-policy="${WORKLOAD_POLICY_NAME}" \
+              --project="${PROJECT_ID}" \
+              --spot || { _err=1; break; }
+          ;;
+        *)
+          printf 'Error checking node pool %s:\n%s\n' "${_pool}" "${_desc_err}" >&2
+          _err=1
+          break
+          ;;
+      esac
     fi
   done
+  [ "${_err}" -eq 0 ]
 }
 # [END hypercomputer_tpu_infer_qwen3_coder_create_nodepools_spot]
 else
@@ -173,25 +211,36 @@ _aihc_require_env() {
 }
 _aihc_require_env "i-cuj-004-v7x" && {
   export WORKLOAD_POLICY_NAME="${WORKLOAD_POLICY_NAME:-${CLUSTER_NAME}-2x2x2-policy}"
+  _err=0
   for _pool in tpu7x-pool-0 tpu7x-pool-1; do
-    if gcloud container node-pools describe "${_pool}" \
+    if _desc_err="$(gcloud container node-pools describe "${_pool}" \
         --cluster="${CLUSTER_NAME}" \
         --location="${REGION}" \
-        --project="${PROJECT_ID}" >/dev/null 2>&1; then
+        --project="${PROJECT_ID}" 2>&1 >/dev/null)"; then
       echo "Node pool ${_pool} already exists; skipping creation."
     else
-      gcloud container node-pools create "${_pool}" \
-          --cluster="${CLUSTER_NAME}" \
-          --location="${REGION}" \
-          --node-locations="${ZONE}" \
-          --machine-type=tpu7x-standard-4t \
-          --num-nodes=2 \
-          --placement-policy="${WORKLOAD_POLICY_NAME}" \
-          --reservation-affinity=specific \
-          --reservation="${RESERVATION_NAME}" \
-          --project="${PROJECT_ID}"
+      case "${_desc_err}" in
+        *404*|*NOT_FOUND*|*"not found"*|*"Not found"*|*"does not exist"*)
+          gcloud container node-pools create "${_pool}" \
+              --cluster="${CLUSTER_NAME}" \
+              --location="${REGION}" \
+              --node-locations="${ZONE}" \
+              --machine-type=tpu7x-standard-4t \
+              --num-nodes=2 \
+              --placement-policy="${WORKLOAD_POLICY_NAME}" \
+              --reservation-affinity=specific \
+              --reservation="${RESERVATION_NAME}" \
+              --project="${PROJECT_ID}" || { _err=1; break; }
+          ;;
+        *)
+          printf 'Error checking node pool %s:\n%s\n' "${_pool}" "${_desc_err}" >&2
+          _err=1
+          break
+          ;;
+      esac
     fi
   done
+  [ "${_err}" -eq 0 ]
 }
 # [END hypercomputer_tpu_infer_qwen3_coder_create_nodepools]
 fi
@@ -207,28 +256,39 @@ _aihc_require_env() {
   fi
 }
 _aihc_require_env "i-cuj-004-v6e" && {
+  _err=0
   for _pool in tpu-v6e-pool-0 tpu-v6e-pool-1; do
-    if gcloud container node-pools describe "${_pool}" \
+    if _desc_err="$(gcloud container node-pools describe "${_pool}" \
         --cluster="${CLUSTER_NAME}" \
         --location="${REGION}" \
-        --project="${PROJECT_ID}" >/dev/null 2>&1; then
+        --project="${PROJECT_ID}" 2>&1 >/dev/null)"; then
       echo "Node pool ${_pool} already exists; skipping creation."
     else
-      gcloud container node-pools create "${_pool}" \
-          --cluster="${CLUSTER_NAME}" \
-          --location="${REGION}" \
-          --node-locations="${ZONE}" \
-          --machine-type=ct6e-standard-4t \
-          --tpu-topology=2x4 \
-          --project="${PROJECT_ID}" \
-          --reservation-affinity=none \
-          --enable-autoscaling \
-          --num-nodes=0 \
-          --min-nodes=0 \
-          --max-nodes=2 \
-          --flex-start
+      case "${_desc_err}" in
+        *404*|*NOT_FOUND*|*"not found"*|*"Not found"*|*"does not exist"*)
+          gcloud container node-pools create "${_pool}" \
+              --cluster="${CLUSTER_NAME}" \
+              --location="${REGION}" \
+              --node-locations="${ZONE}" \
+              --machine-type=ct6e-standard-4t \
+              --tpu-topology=2x4 \
+              --project="${PROJECT_ID}" \
+              --reservation-affinity=none \
+              --enable-autoscaling \
+              --num-nodes=0 \
+              --min-nodes=0 \
+              --max-nodes=2 \
+              --flex-start || { _err=1; break; }
+          ;;
+        *)
+          printf 'Error checking node pool %s:\n%s\n' "${_pool}" "${_desc_err}" >&2
+          _err=1
+          break
+          ;;
+      esac
     fi
   done
+  [ "${_err}" -eq 0 ]
 }
 # [END hypercomputer_tpu_infer_qwen3_coder_create_nodepools_v6e_flex_start]
 elif [ "${USE_SPOT:-false}" = "true" ]; then
@@ -242,24 +302,35 @@ _aihc_require_env() {
   fi
 }
 _aihc_require_env "i-cuj-004-v6e" && {
+  _err=0
   for _pool in tpu-v6e-pool-0 tpu-v6e-pool-1; do
-    if gcloud container node-pools describe "${_pool}" \
+    if _desc_err="$(gcloud container node-pools describe "${_pool}" \
         --cluster="${CLUSTER_NAME}" \
         --location="${REGION}" \
-        --project="${PROJECT_ID}" >/dev/null 2>&1; then
+        --project="${PROJECT_ID}" 2>&1 >/dev/null)"; then
       echo "Node pool ${_pool} already exists; skipping creation."
     else
-      gcloud container node-pools create "${_pool}" \
-          --cluster="${CLUSTER_NAME}" \
-          --location="${REGION}" \
-          --node-locations="${ZONE}" \
-          --machine-type=ct6e-standard-4t \
-          --tpu-topology=2x4 \
-          --num-nodes=2 \
-          --project="${PROJECT_ID}" \
-          --spot
+      case "${_desc_err}" in
+        *404*|*NOT_FOUND*|*"not found"*|*"Not found"*|*"does not exist"*)
+          gcloud container node-pools create "${_pool}" \
+              --cluster="${CLUSTER_NAME}" \
+              --location="${REGION}" \
+              --node-locations="${ZONE}" \
+              --machine-type=ct6e-standard-4t \
+              --tpu-topology=2x4 \
+              --num-nodes=2 \
+              --project="${PROJECT_ID}" \
+              --spot || { _err=1; break; }
+          ;;
+        *)
+          printf 'Error checking node pool %s:\n%s\n' "${_pool}" "${_desc_err}" >&2
+          _err=1
+          break
+          ;;
+      esac
     fi
   done
+  [ "${_err}" -eq 0 ]
 }
 # [END hypercomputer_tpu_infer_qwen3_coder_create_nodepools_v6e_spot]
 else
@@ -273,25 +344,36 @@ _aihc_require_env() {
   fi
 }
 _aihc_require_env "i-cuj-004-v6e" && {
+  _err=0
   for _pool in tpu-v6e-pool-0 tpu-v6e-pool-1; do
-    if gcloud container node-pools describe "${_pool}" \
+    if _desc_err="$(gcloud container node-pools describe "${_pool}" \
         --cluster="${CLUSTER_NAME}" \
         --location="${REGION}" \
-        --project="${PROJECT_ID}" >/dev/null 2>&1; then
+        --project="${PROJECT_ID}" 2>&1 >/dev/null)"; then
       echo "Node pool ${_pool} already exists; skipping creation."
     else
-      gcloud container node-pools create "${_pool}" \
-          --cluster="${CLUSTER_NAME}" \
-          --location="${REGION}" \
-          --node-locations="${ZONE}" \
-          --machine-type=ct6e-standard-4t \
-          --tpu-topology=2x4 \
-          --num-nodes=2 \
-          --reservation-affinity=specific \
-          --reservation="${RESERVATION_NAME}" \
-          --project="${PROJECT_ID}"
+      case "${_desc_err}" in
+        *404*|*NOT_FOUND*|*"not found"*|*"Not found"*|*"does not exist"*)
+          gcloud container node-pools create "${_pool}" \
+              --cluster="${CLUSTER_NAME}" \
+              --location="${REGION}" \
+              --node-locations="${ZONE}" \
+              --machine-type=ct6e-standard-4t \
+              --tpu-topology=2x4 \
+              --num-nodes=2 \
+              --reservation-affinity=specific \
+              --reservation="${RESERVATION_NAME}" \
+              --project="${PROJECT_ID}" || { _err=1; break; }
+          ;;
+        *)
+          printf 'Error checking node pool %s:\n%s\n' "${_pool}" "${_desc_err}" >&2
+          _err=1
+          break
+          ;;
+      esac
     fi
   done
+  [ "${_err}" -eq 0 ]
 }
 # [END hypercomputer_tpu_infer_qwen3_coder_create_nodepools_v6e]
 fi
