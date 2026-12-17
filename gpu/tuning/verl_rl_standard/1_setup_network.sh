@@ -20,7 +20,7 @@ set -euo pipefail
 # [START hypercomputer_gpu_train_ray_verl_std_preflight]
 curl -fsS -H "Authorization: Bearer ${HF_TOKEN:?Set HF_TOKEN first}" \
   https://huggingface.co/api/whoami-v2 >/dev/null
-if [ -n "${RESERVATION:-}" ] && [[ "${RESERVATION}" != YOUR_* ]]; then
+if [ -n "${RESERVATION:-}" ] && [[ "${RESERVATION}" != YOUR_* && "${RESERVATION}" != */* ]]; then
   gcloud compute reservations describe "${RESERVATION}" \
     --zone="${NODE_ZONE:?Set NODE_ZONE first}" \
     --project="${PROJECT_ID:?Set PROJECT_ID first}" >/dev/null

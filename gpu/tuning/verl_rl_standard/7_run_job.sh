@@ -16,8 +16,8 @@
 
 set -euo pipefail
 
-# [START hypercomputer_gpu_train_ray_verl_std_create_env]
 # Use Python 3.11 or 3.12 (avoid Python 3.14) for compatibility with ray[default]==2.47.0.
+# [START hypercomputer_gpu_train_ray_verl_std_create_env]
 if [ ! -d "env" ]; then
   echo "Creating local virtual environment for Ray client..."
   python3 -m venv env
@@ -42,12 +42,6 @@ fi
 SVC_NAME="$(kubectl get svc -n "${NAMESPACE:-default}" -l "ray.io/cluster=b200-ray-cluster,ray.io/node-type=head" -o jsonpath='{.items[0].metadata.name}')"
 echo "Ray head service name: ${SVC_NAME:?Ray head service not found; verify the RayCluster is running}"
 # [END hypercomputer_gpu_train_ray_verl_std_get_svc]
-
-if [ -z "${SVC_NAME}" ]; then
-    echo "No service found for label ray.io/node-type=head"
-    kubectl get svc -n "${NAMESPACE}"
-    exit 1
-fi
 
 echo "Waiting for service ${SVC_NAME} to be available..."
 until kubectl get svc "${SVC_NAME}" -n "${NAMESPACE}" &> /dev/null; do

@@ -24,8 +24,7 @@ if ! gcloud container clusters describe ${CLUSTER_NAME} --location=${CONTROL_PLA
 
   # [START hypercomputer_gpu_train_ray_verl_std_create_cluster]
   echo "Creating GKE Standard cluster ${CLUSTER_NAME} (this typically takes 5-10 minutes)..."
-  # To check progress from another terminal:
-  # gcloud container operations list --filter="targetLink~/${CLUSTER_NAME}" --location="${CONTROL_PLANE_REGION}" --project="${PROJECT_ID}"
+  echo "To check progress in another terminal, run: gcloud container operations list --filter=\"targetLink~/${CLUSTER_NAME}\" --location=\"${CONTROL_PLANE_REGION}\" --project=\"${PROJECT_ID}\""
   gcloud container clusters create ${CLUSTER_NAME} \
       --location=${CONTROL_PLANE_REGION} \
       --node-locations=${NODE_ZONE} \

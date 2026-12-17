@@ -27,7 +27,6 @@ if gcloud container clusters describe ${CLUSTER_NAME} --location=${CONTROL_PLANE
   # [START hypercomputer_gpu_train_ray_verl_std_delete_ray]
   kubectl delete raycluster b200-ray-cluster -n "${NAMESPACE:-default}" --timeout=30s --ignore-not-found=true
   # [END hypercomputer_gpu_train_ray_verl_std_delete_ray]
-  [ $? -eq 0 ] || ERR=1
 
   # Force remove finalizers on any remaining rayclusters to prevent hanging GKE deletion
   kubectl get raycluster -n ${NAMESPACE} -o jsonpath='{.items[*].metadata.name}' 2>/dev/null | xargs -r -I {} kubectl patch raycluster {} -n ${NAMESPACE} -p '{"metadata":{"finalizers":null}}' --type=merge || true
@@ -71,11 +70,11 @@ CLUSTER_MIG_ENTRIES=""
 if gcloud container clusters describe ${CLUSTER_NAME} --location=${CONTROL_PLANE_REGION} --project=${PROJECT_ID} >/dev/null 2>&1; then
   CLUSTER_MIG_ENTRIES="$(gcloud container clusters describe "${CLUSTER_NAME}" \
     --location="${CONTROL_PLANE_REGION}" --project="${PROJECT_ID}" \
-    --format="value(nodePools[].instanceGroupUrls)" 2>/dev/null \
-    | tr ';,' '\n' \
+    --flatten="nodePools[].instanceGroupUrls[]" \
+    --format="value(nodePools.instanceGroupUrls)" 2>/dev/null \
     | sed -n 's|.*/zones/\([^/]*\)/instanceGroupManagers/\([^/]*\).*|\1 \2|p' || true)"
 
-  for op in $(gcloud container operations list --location=${CONTROL_PLANE_REGION} --project=${PROJECT_ID} --filter="status=RUNNING AND targetLink~clusters/${CLUSTER_NAME}$" --format="value(name)" 2>/dev/null); do
+  for op in $(gcloud container operations list --location=${CONTROL_PLANE_REGION} --project=${PROJECT_ID} --filter="status=RUNNING AND targetLink~clusters/${CLUSTER_NAME}(/|$)" --format="value(name)" 2>/dev/null); do
     echo "Waiting for active GKE operation ${op} to finish before deleting cluster..."
     gcloud container operations wait "${op}" --location=${CONTROL_PLANE_REGION} --project=${PROJECT_ID} || true
   done
@@ -155,23 +154,26 @@ fi
 # Function to delete VPC Network with retry and firewall re-purge
 delete_vpc_network_with_retry() {
   local NET_NAME=$1
-  if gcloud compute networks describe ${NET_NAME} --project=${PROJECT_ID} >/dev/null 2>&1; then
+  if gcloud compute networks describe "${NET_NAME}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
     echo "Deleting network ${NET_NAME}..."
     for attempt in {1..6}; do
       delete_network_firewalls "${NET_NAME}"
-      if gcloud compute networks delete ${NET_NAME} --project=${PROJECT_ID} --quiet; then
+      if gcloud compute networks delete "${NET_NAME}" --project="${PROJECT_ID}" --quiet; then
         echo "Successfully deleted network ${NET_NAME}"
-        break
+        return 0
       fi
       echo "Failed to delete network ${NET_NAME} on attempt ${attempt}. Retrying in 10s..."
       sleep 10
     done
+    return 1
   fi
 }
 
 # Delete Networks safely with retry
-delete_vpc_network_with_retry "${RDMA_NETWORK_PREFIX}-net"
-delete_vpc_network_with_retry "${GVNIC_NETWORK_PREFIX}-net"
+DELETE_NET_RC=0
+delete_vpc_network_with_retry "${RDMA_NETWORK_PREFIX}-net" || DELETE_NET_RC=1
+delete_vpc_network_with_retry "${GVNIC_NETWORK_PREFIX}-net" || DELETE_NET_RC=1
+[ "${DELETE_NET_RC}" -eq 0 ]
 # [END hypercomputer_gpu_train_ray_verl_std_delete_networks]
 [ $? -eq 0 ] || ERR=1
 
