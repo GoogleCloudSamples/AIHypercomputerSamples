@@ -94,6 +94,9 @@ gcloud storage buckets add-iam-policy-binding "gs://${ARCHIVE_BUCKET:?}" \
 # [END hypercomputer_gpu_train_qwen_megatron_slurm_archive_bucket_create]
 fi
 
+if [[ -z "${LUSTRE_ZONE:-}" || "${LUSTRE_ZONE}" == "YOUR_LUSTRE_ZONE" ]]; then
+  export LUSTRE_ZONE="${ZONE:?}"
+fi
 echo "Checking Managed Lustre visibility in ${LUSTRE_ZONE:-${ZONE:?}}..."
 # [START hypercomputer_gpu_train_qwen_megatron_slurm_lustre_preflight]
 (

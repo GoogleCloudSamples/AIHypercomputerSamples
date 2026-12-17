@@ -18,6 +18,7 @@
 export PROJECT_ID="YOUR_PROJECT_ID"
 export REGION="YOUR_REGION" # for example, us-central1
 export ZONE="YOUR_ZONE" # for example, us-central1-b
+export LUSTRE_ZONE="YOUR_LUSTRE_ZONE" # for example, us-central1-b (same as ZONE, or a zone in another region with Managed Lustre quota)
 export CLUSTER_NAME="YOUR_CLUSTER_NAME" # maximum 10 chars; start with a-z; only a-z and 0-9
 export BUCKET_NAME="YOUR_GCS_BUCKET" # globally unique versioned Cloud Storage bucket for Terraform state
 export ARCHIVE_BUCKET="YOUR_ARCHIVE_BUCKET" # globally unique unversioned Cloud Storage bucket for checkpoint archival
@@ -51,5 +52,14 @@ case "${BUCKET_NAME}" in
     if [ "${ARCHIVE_BUCKET}" = "YOUR_ARCHIVE_BUCKET" ]; then
       export ARCHIVE_BUCKET="${BUCKET_NAME}-archive"
     fi
+    ;;
+esac
+
+# Default Managed Lustre to ZONE when LUSTRE_ZONE is unset or left as its
+# placeholder. Use a glob pattern so automated sed substitution of the exact
+# placeholder string cannot rewrite the comparison itself.
+case "${LUSTRE_ZONE:-}" in
+  ""|YOUR_LUSTRE_*)
+    export LUSTRE_ZONE="${ZONE}"
     ;;
 esac
