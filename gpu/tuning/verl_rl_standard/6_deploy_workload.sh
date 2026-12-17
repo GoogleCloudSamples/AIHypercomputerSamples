@@ -28,17 +28,11 @@ else
 fi
 envsubst '${KSA_NAME} ${GPU_TYPE} ${WORKER_CPU} ${WORKER_MEMORY}' < "ray-cluster-standard.yaml" | kubectl apply -n "${NAMESPACE}" -f -
 echo "Waiting for Ray head and GPU worker Pods to pull images and become Ready (this takes ~2–5 minutes)..."
-(
-  deadline=$((SECONDS + 300))
-  until [ -n "$(kubectl get pods -l ray.io/cluster=b200-ray-cluster -n "${NAMESPACE}" --no-headers 2>/dev/null)" ]; do
-    if [ "${SECONDS}" -ge "${deadline}" ]; then
-      echo "Error: Timed out waiting for RayCluster Pods." >&2
-      kubectl describe raycluster b200-ray-cluster -n "${NAMESPACE}" >&2 || true
-      exit 1
-    fi
-    sleep 2
-  done
-) && kubectl wait --for=condition=ready pod -l ray.io/cluster=b200-ray-cluster -n "${NAMESPACE}" --timeout=1200s
+for _ in $(seq 1 150); do
+  [ -n "$(kubectl get pods -l ray.io/cluster=b200-ray-cluster -n "${NAMESPACE}" --no-headers 2>/dev/null)" ] && break
+  sleep 2
+done
+kubectl wait --for=condition=ready pod -l ray.io/cluster=b200-ray-cluster -n "${NAMESPACE}" --timeout=1200s
 # [END hypercomputer_gpu_train_ray_verl_std_deploy_ray]
 
 echo "Workload deployment initiated."

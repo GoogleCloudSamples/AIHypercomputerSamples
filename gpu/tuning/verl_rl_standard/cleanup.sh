@@ -15,16 +15,7 @@
 # limitations under the License.
 
 set -uo pipefail
-SCRIPT_CLEANUP_ERR=0
-
-for _var in PROJECT_ID CONTROL_PLANE_REGION CLUSTER_NAME GS_BUCKET GVNIC_NETWORK_PREFIX RDMA_NETWORK_PREFIX; do
-  case "$(printenv "${_var}" 2>/dev/null || true)" in
-    ""|YOUR_*)
-      printf 'Error: %s is empty or still uses a placeholder; export your environment variables (Step 1) first.\n' "${_var}" >&2
-      exit 1
-      ;;
-  esac
-done
+ERR=0
 
 echo "=== Starting Cleanup ==="
 
@@ -36,7 +27,7 @@ if gcloud container clusters describe ${CLUSTER_NAME} --location=${CONTROL_PLANE
   # [START hypercomputer_gpu_train_ray_verl_std_delete_ray]
   kubectl delete raycluster b200-ray-cluster -n "${NAMESPACE:-default}" --timeout=30s --ignore-not-found=true
   # [END hypercomputer_gpu_train_ray_verl_std_delete_ray]
-  [ $? -eq 0 ] || SCRIPT_CLEANUP_ERR=1
+  [ $? -eq 0 ] || ERR=1
 
   # Force remove finalizers on any remaining rayclusters to prevent hanging GKE deletion
   kubectl get raycluster -n ${NAMESPACE} -o jsonpath='{.items[*].metadata.name}' 2>/dev/null | xargs -r -I {} kubectl patch raycluster {} -n ${NAMESPACE} -p '{"metadata":{"finalizers":null}}' --type=merge || true
@@ -50,7 +41,7 @@ if [ -f "gcsfuse-storage.yaml" ]; then
     kubectl delete job data-prep-job -n "${NAMESPACE:-default}" --ignore-not-found=true
     envsubst '${GS_BUCKET}' < "gcsfuse-storage.yaml" | kubectl delete -n "${NAMESPACE:-default}" --timeout=30s -f - --ignore-not-found=true
     # [END hypercomputer_gpu_train_ray_verl_std_delete_gcsfuse]
-    [ $? -eq 0 ] || SCRIPT_CLEANUP_ERR=1
+    [ $? -eq 0 ] || ERR=1
   fi
 fi
 
@@ -71,7 +62,7 @@ if gcloud storage buckets describe "gs://${GS_BUCKET}" --project="${PROJECT_ID}"
     gcloud storage rm -r "gs://${GS_BUCKET}" --project="${PROJECT_ID}" --quiet
   }
   # [END hypercomputer_gpu_train_ray_verl_std_delete_bucket]
-  [ $? -eq 0 ] || SCRIPT_CLEANUP_ERR=1
+  [ $? -eq 0 ] || ERR=1
 fi
 
 # 5. Delete GKE Cluster and Wait for This Cluster's Managed Instance Groups to vanish
@@ -93,7 +84,7 @@ if gcloud container clusters describe ${CLUSTER_NAME} --location=${CONTROL_PLANE
     --location="${CONTROL_PLANE_REGION:?Set CONTROL_PLANE_REGION first}" \
     --project="${PROJECT_ID:?Set PROJECT_ID first}" --quiet
   # [END hypercomputer_gpu_train_ray_verl_std_delete_cluster]
-  [ $? -eq 0 ] || SCRIPT_CLEANUP_ERR=1
+  [ $? -eq 0 ] || ERR=1
 fi
 
 # Bounded cleanup/wait for any orphaned Managed Instance Groups owned by this cluster
@@ -135,67 +126,54 @@ echo "Deleting VPC Networks and Subnets..."
 # Function to safely delete all firewall rules for a given network
 delete_network_firewalls() {
   local NET_NAME=$1
-  local rules rule fw_err=0
   echo "Deleting all firewall rules associated with network ${NET_NAME}..."
-  if ! rules="$(gcloud compute firewall-rules list --filter="network~/${NET_NAME}$" --format="value(name)" --project="${PROJECT_ID}")"; then
-    return 1
-  fi
-  while IFS= read -r rule; do
-    [ -z "${rule}" ] && continue
+  for rule in $(gcloud compute firewall-rules list --filter="network~/${NET_NAME}$" --format="value(name)" --project="${PROJECT_ID}"); do
     echo "Deleting firewall rule ${rule}..."
-    gcloud compute firewall-rules delete "${rule}" --project="${PROJECT_ID}" --quiet || fw_err=1
-  done <<< "${rules}"
-  return "${fw_err}"
+    gcloud compute firewall-rules delete "${rule}" --project="${PROJECT_ID}" --quiet
+  done
 }
 
-NET_CLEANUP_ERR=0
-
 # Delete Firewalls for both networks
-delete_network_firewalls "${RDMA_NETWORK_PREFIX}-net" || NET_CLEANUP_ERR=1
-delete_network_firewalls "${GVNIC_NETWORK_PREFIX}-net" || NET_CLEANUP_ERR=1
+delete_network_firewalls "${RDMA_NETWORK_PREFIX}-net"
+delete_network_firewalls "${GVNIC_NETWORK_PREFIX}-net"
 
 # Delete RDMA subnets
 echo "Deleting RDMA subnets..."
 for N in $(seq 0 7); do
-  if gcloud compute networks subnets describe "${RDMA_NETWORK_PREFIX}-sub-${N}" --region="${CONTROL_PLANE_REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
-    echo "Deleting subnet ${RDMA_NETWORK_PREFIX}-sub-${N}..."
-    gcloud compute networks subnets delete "${RDMA_NETWORK_PREFIX}-sub-${N}" --region="${CONTROL_PLANE_REGION}" --project="${PROJECT_ID}" --quiet || NET_CLEANUP_ERR=1
+  if gcloud compute networks subnets describe ${RDMA_NETWORK_PREFIX}-sub-$N --region=${CONTROL_PLANE_REGION} --project=${PROJECT_ID} >/dev/null 2>&1; then
+    echo "Deleting subnet ${RDMA_NETWORK_PREFIX}-sub-$N..."
+    gcloud compute networks subnets delete ${RDMA_NETWORK_PREFIX}-sub-$N --region=${CONTROL_PLANE_REGION} --project=${PROJECT_ID} --quiet
   fi
 done
 
 # Delete GVNIC subnet
-if gcloud compute networks subnets describe "${GVNIC_NETWORK_PREFIX}-sub" --region="${CONTROL_PLANE_REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+if gcloud compute networks subnets describe ${GVNIC_NETWORK_PREFIX}-sub --region=${CONTROL_PLANE_REGION} --project=${PROJECT_ID} >/dev/null 2>&1; then
   echo "Deleting GVNIC subnet ${GVNIC_NETWORK_PREFIX}-sub..."
-  gcloud compute networks subnets delete "${GVNIC_NETWORK_PREFIX}-sub" --region="${CONTROL_PLANE_REGION}" --project="${PROJECT_ID}" --quiet || NET_CLEANUP_ERR=1
+  gcloud compute networks subnets delete ${GVNIC_NETWORK_PREFIX}-sub --region=${CONTROL_PLANE_REGION} --project=${PROJECT_ID} --quiet
 fi
 
 # Function to delete VPC Network with retry and firewall re-purge
 delete_vpc_network_with_retry() {
   local NET_NAME=$1
-  if gcloud compute networks describe "${NET_NAME}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+  if gcloud compute networks describe ${NET_NAME} --project=${PROJECT_ID} >/dev/null 2>&1; then
     echo "Deleting network ${NET_NAME}..."
-    for attempt in 1 2 3 4 5 6; do
-      delete_network_firewalls "${NET_NAME}" || true
-      if gcloud compute networks delete "${NET_NAME}" --project="${PROJECT_ID}" --quiet; then
+    for attempt in {1..6}; do
+      delete_network_firewalls "${NET_NAME}"
+      if gcloud compute networks delete ${NET_NAME} --project=${PROJECT_ID} --quiet; then
         echo "Successfully deleted network ${NET_NAME}"
-        return 0
+        break
       fi
       echo "Failed to delete network ${NET_NAME} on attempt ${attempt}. Retrying in 10s..."
       sleep 10
     done
-    return 1
   fi
 }
 
 # Delete Networks safely with retry
-delete_vpc_network_with_retry "${RDMA_NETWORK_PREFIX}-net" || NET_CLEANUP_ERR=1
-delete_vpc_network_with_retry "${GVNIC_NETWORK_PREFIX}-net" || NET_CLEANUP_ERR=1
-[ "${NET_CLEANUP_ERR}" -eq 0 ]
+delete_vpc_network_with_retry "${RDMA_NETWORK_PREFIX}-net"
+delete_vpc_network_with_retry "${GVNIC_NETWORK_PREFIX}-net"
 # [END hypercomputer_gpu_train_ray_verl_std_delete_networks]
-[ $? -eq 0 ] || SCRIPT_CLEANUP_ERR=1
+[ $? -eq 0 ] || ERR=1
 
-if [ "${SCRIPT_CLEANUP_ERR}" -ne 0 ]; then
-  echo "=== Cleanup finished with errors; review messages above ===" >&2
-  exit 1
-fi
 echo "=== Cleanup Complete ==="
+exit "${ERR}"

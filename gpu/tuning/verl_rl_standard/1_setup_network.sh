@@ -18,19 +18,12 @@ set -euo pipefail
 
 # Preflight verification: confirm HF_TOKEN is valid and reservation exists in NODE_ZONE
 # [START hypercomputer_gpu_train_ray_verl_std_preflight]
-curl -fsS --retry 2 --max-time 20 \
-  -H "Authorization: Bearer ${HF_TOKEN:?Set HF_TOKEN first}" \
+curl -fsS -H "Authorization: Bearer ${HF_TOKEN:?Set HF_TOKEN first}" \
   https://huggingface.co/api/whoami-v2 >/dev/null
-if [ -n "${RESERVATION:-}" ]; then
-  RES_PROJECT="${PROJECT_ID:?Set PROJECT_ID first}"
-  RES_NAME="${RESERVATION%%/*}"
-  if [[ "${RESERVATION}" == projects/*/reservations/* ]]; then
-    RES_PROJECT="$(printf '%s' "${RESERVATION}" | cut -d/ -f2)"
-    RES_NAME="$(printf '%s' "${RESERVATION}" | cut -d/ -f4)"
-  fi
-  gcloud compute reservations describe "${RES_NAME}" \
+if [ -n "${RESERVATION:-}" ] && [[ "${RESERVATION}" != YOUR_* ]]; then
+  gcloud compute reservations describe "${RESERVATION}" \
     --zone="${NODE_ZONE:?Set NODE_ZONE first}" \
-    --project="${RES_PROJECT}" >/dev/null
+    --project="${PROJECT_ID:?Set PROJECT_ID first}" >/dev/null
 fi
 # [END hypercomputer_gpu_train_ray_verl_std_preflight]
 
@@ -67,26 +60,18 @@ gcloud compute networks create ${RDMA_NETWORK_PREFIX}-net \
 
 echo "Creating RDMA subnets..."
 # [START hypercomputer_gpu_train_ray_verl_std_create_rdma_subs]
-(
-  pids=()
-  for N in $(seq 0 7); do
-    if ! gcloud compute networks subnets describe "${RDMA_NETWORK_PREFIX}-sub-${N}" --region="${CONTROL_PLANE_REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
-      gcloud compute networks subnets create "${RDMA_NETWORK_PREFIX}-sub-${N}" \
-        --network="${RDMA_NETWORK_PREFIX}-net" \
-        --region="${CONTROL_PLANE_REGION}" \
-        --range="192.168.$((N+1)).0/24" \
-        --project="${PROJECT_ID}" &
-      pids+=("$!")
-    else
-      echo "Subnet ${RDMA_NETWORK_PREFIX}-sub-${N} already exists."
-    fi
-  done
-  failed=0
-  for pid in ${pids[@]+"${pids[@]}"}; do
-    wait "${pid}" || failed=1
-  done
-  [ "${failed}" -eq 0 ]
-)
+for N in $(seq 0 7); do
+  if ! gcloud compute networks subnets describe ${RDMA_NETWORK_PREFIX}-sub-$N --region=${CONTROL_PLANE_REGION} --project=${PROJECT_ID} >/dev/null 2>&1; then
+    gcloud compute networks subnets create ${RDMA_NETWORK_PREFIX}-sub-$N \
+      --network=${RDMA_NETWORK_PREFIX}-net \
+      --region=${CONTROL_PLANE_REGION} \
+      --range=192.168.$((N+1)).0/24 \
+      --project=${PROJECT_ID} &
+  else
+    echo "Subnet ${RDMA_NETWORK_PREFIX}-sub-$N already exists."
+  fi
+done
+wait
 # [END hypercomputer_gpu_train_ray_verl_std_create_rdma_subs]
 
 echo "GVNIC Network setup complete: ${GVNIC_NETWORK_PREFIX}-net"

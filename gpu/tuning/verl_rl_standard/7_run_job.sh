@@ -50,12 +50,7 @@ if [ -z "${SVC_NAME}" ]; then
 fi
 
 echo "Waiting for service ${SVC_NAME} to be available..."
-SVC_DEADLINE=$((SECONDS + 300))
-until kubectl get svc "${SVC_NAME}" -n "${NAMESPACE}" >/dev/null 2>&1; do
-    if [ "${SECONDS}" -ge "${SVC_DEADLINE}" ]; then
-        echo "Error: Timed out waiting for service ${SVC_NAME}." >&2
-        exit 1
-    fi
+until kubectl get svc "${SVC_NAME}" -n "${NAMESPACE}" &> /dev/null; do
     echo "Waiting for service ${SVC_NAME}..."
     sleep 5
 done
@@ -65,13 +60,8 @@ done
 kubectl wait --for=condition=ready pod -l "ray.io/cluster=b200-ray-cluster,ray.io/node-type=head" -n "${NAMESPACE}" --timeout=300s
 echo "Starting port-forwarding loop to ${SVC_NAME} on 127.0.0.1:8265..."
 run_port_forward() {
-    local child_pid=""
-    trap '[ -n "${child_pid}" ] && kill "${child_pid}" 2>/dev/null || true; exit 0' TERM INT
     while true; do
-        kubectl port-forward --address 127.0.0.1 svc/"${SVC_NAME}" 8265:8265 -n "${NAMESPACE}" >/dev/null &
-        child_pid=$!
-        wait "${child_pid}" || echo "Warning: port-forward exited; retrying in 1s..." >&2
-        child_pid=""
+        kubectl port-forward --address 127.0.0.1 svc/"${SVC_NAME}" 8265:8265 -n "${NAMESPACE}" >/dev/null || true
         sleep 1
     done
 }
@@ -81,15 +71,12 @@ export RAY_ADDRESS="http://localhost:8265"
 sleep 3
 # [END hypercomputer_gpu_train_ray_verl_std_ray_port_fwd]
 
-# Ensure we kill port forwarding on exit without overwriting exit status
+# Ensure we kill port forwarding on exit
 cleanup() {
-    local exit_code=$?
     if [ -n "${PF_PID:-}" ]; then
         echo "Stopping port forwarding (PID: ${PF_PID})..."
-        kill "${PF_PID}" 2>/dev/null || true
+        kill "${PF_PID}" || true
     fi
-    fuser -k 8265/tcp >/dev/null 2>&1 || true
-    exit "${exit_code}"
 }
 trap cleanup EXIT
 
