@@ -14,16 +14,15 @@
 
 # [START hypercomputer_tpu_infer_qwen3_coder_auth]
 gcloud auth login
-gcloud auth application-default login
 # [END hypercomputer_tpu_infer_qwen3_coder_auth]
 
 if [ "${TPU_TYPE}" == "v7x" ]; then
 # [START hypercomputer_tpu_infer_qwen3_coder_download_manifest]
-curl -LO https://raw.githubusercontent.com/GoogleCloudSamples/AIHypercomputerSamples/main/tpu/inference/qwen3-coder/qwen3-coder-480b-multihost-disagg-v7x.yaml
+curl -fLO https://raw.githubusercontent.com/GoogleCloudSamples/AIHypercomputerSamples/main/tpu/inference/qwen3-coder/qwen3-coder-480b-multihost-disagg-v7x.yaml
 # [END hypercomputer_tpu_infer_qwen3_coder_download_manifest]
 elif [ "${TPU_TYPE}" == "v6e" ]; then
 # [START hypercomputer_tpu_infer_qwen3_coder_download_manifest_v6e]
-curl -LO https://raw.githubusercontent.com/GoogleCloudSamples/AIHypercomputerSamples/main/tpu/inference/qwen3-coder/qwen3-coder-30b-multihost-disagg-v6e-2x4.yaml
+curl -fLO https://raw.githubusercontent.com/GoogleCloudSamples/AIHypercomputerSamples/main/tpu/inference/qwen3-coder/qwen3-coder-30b-multihost-disagg-v6e-2x4.yaml
 # [END hypercomputer_tpu_infer_qwen3_coder_download_manifest_v6e]
 else
   echo "Unsupported TPU_TYPE: ${TPU_TYPE}"
@@ -31,7 +30,7 @@ else
 fi
 
 # [START hypercomputer_tpu_infer_qwen3_coder_check_pods]
-kubectl get pods
+kubectl get pods -l 'app in (sglang-prefill,sglang-decode,sglang-router)'
 # [END hypercomputer_tpu_infer_qwen3_coder_check_pods]
 
 # [START hypercomputer_tpu_infer_qwen3_coder_logs]
@@ -45,7 +44,7 @@ kubectl port-forward service/sglang-service 8000:8000
 
 if [ "${TPU_TYPE}" == "v7x" ]; then
 # [START hypercomputer_tpu_infer_qwen3_coder_test_inference]
-curl -s -X POST http://localhost:8000/v1/chat/completions \
+curl -fsS -X POST http://localhost:8000/v1/chat/completions \
   -H "Content-Type: application/json" \
   -d '{
     "model": "Qwen/Qwen3-Coder-480B-A35B-Instruct-FP8",
@@ -58,7 +57,7 @@ curl -s -X POST http://localhost:8000/v1/chat/completions \
 # [END hypercomputer_tpu_infer_qwen3_coder_test_inference]
 elif [ "${TPU_TYPE}" == "v6e" ]; then
 # [START hypercomputer_tpu_infer_qwen3_coder_test_inference_v6e]
-curl -s -X POST http://localhost:8000/v1/chat/completions \
+curl -fsS -X POST http://localhost:8000/v1/chat/completions \
   -H "Content-Type: application/json" \
   -d '{
     "model": "Qwen/Qwen3-Coder-30B-A3B-Instruct-FP8",

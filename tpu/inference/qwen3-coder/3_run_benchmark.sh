@@ -16,7 +16,7 @@ set -euo pipefail
 
 if [ "${TPU_TYPE}" == "v7x" ]; then
 # [START hypercomputer_tpu_infer_qwen3_coder_run_benchmark]
-kubectl exec deployment/sglang-router -- python3 -m sglang.bench_serving \
+kubectl exec deployment/sglang-router -- python3 -m sglang.benchmark.serving \
   --backend sglang \
   --base-url http://localhost:8000 \
   --model Qwen/Qwen3-Coder-480B-A35B-Instruct-FP8 \
@@ -29,7 +29,7 @@ kubectl exec deployment/sglang-router -- python3 -m sglang.bench_serving \
 # [END hypercomputer_tpu_infer_qwen3_coder_run_benchmark]
 elif [ "${TPU_TYPE}" == "v6e" ]; then
 # [START hypercomputer_tpu_infer_qwen3_coder_run_benchmark_v6e]
-kubectl exec deployment/sglang-router -- python3 -m sglang.bench_serving \
+kubectl exec deployment/sglang-router -- python3 -m sglang.benchmark.serving \
   --backend sglang \
   --base-url http://localhost:8000 \
   --model Qwen/Qwen3-Coder-30B-A3B-Instruct-FP8 \

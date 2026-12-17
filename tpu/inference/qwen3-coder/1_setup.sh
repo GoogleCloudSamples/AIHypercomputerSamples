@@ -14,6 +14,11 @@
 
 set -euo pipefail
 
+if [ "${USE_FLEX_START:-false}" != "true" ] && [ "${USE_SPOT:-false}" != "true" ] && \
+   [ -n "${RESERVATION:-}" ] && [[ "${RESERVATION}" != YOUR_* && "${RESERVATION}" != "none" && "${RESERVATION}" != */* ]]; then
+  gcloud compute reservations describe "${RESERVATION}" --zone="${ZONE}" --project="${PROJECT_ID}" >/dev/null
+fi
+
 # [START hypercomputer_tpu_infer_qwen3_coder_create_cluster]
 gcloud container clusters create "${CLUSTER_NAME}" \
   --project="${PROJECT_ID}" \
@@ -23,7 +28,7 @@ gcloud container clusters create "${CLUSTER_NAME}" \
 
 if [ "${TPU_TYPE}" == "v7x" ]; then
 # [START hypercomputer_tpu_infer_qwen3_coder_create_workload_policy]
-gcloud compute resource-policies create workload-policy tpu7x-2x2x2-workload-policy \
+gcloud compute resource-policies create workload-policy "${WORKLOAD_POLICY_NAME:-${CLUSTER_NAME}-2x2x2-policy}" \
     --type=HIGH_THROUGHPUT \
     --accelerator-topology=2x2x2 \
     --project="${PROJECT_ID}" \
@@ -37,7 +42,7 @@ gcloud container node-pools create tpu7x-pool-0 \
     --location="${REGION}" \
     --node-locations="${ZONE}" \
     --machine-type=tpu7x-standard-4t \
-    --placement-policy=tpu7x-2x2x2-workload-policy \
+    --placement-policy="${WORKLOAD_POLICY_NAME:-${CLUSTER_NAME}-2x2x2-policy}" \
     --project="${PROJECT_ID}" \
     --reservation-affinity=none \
     --enable-autoscaling \
@@ -51,7 +56,7 @@ gcloud container node-pools create tpu7x-pool-1 \
     --location="${REGION}" \
     --node-locations="${ZONE}" \
     --machine-type=tpu7x-standard-4t \
-    --placement-policy=tpu7x-2x2x2-workload-policy \
+    --placement-policy="${WORKLOAD_POLICY_NAME:-${CLUSTER_NAME}-2x2x2-policy}" \
     --project="${PROJECT_ID}" \
     --reservation-affinity=none \
     --enable-autoscaling \
@@ -68,7 +73,7 @@ gcloud container node-pools create tpu7x-pool-0 \
     --node-locations="${ZONE}" \
     --machine-type=tpu7x-standard-4t \
     --num-nodes=2 \
-    --placement-policy=tpu7x-2x2x2-workload-policy \
+    --placement-policy="${WORKLOAD_POLICY_NAME:-${CLUSTER_NAME}-2x2x2-policy}" \
     --project="${PROJECT_ID}" \
     --spot
 
@@ -78,7 +83,7 @@ gcloud container node-pools create tpu7x-pool-1 \
     --node-locations="${ZONE}" \
     --machine-type=tpu7x-standard-4t \
     --num-nodes=2 \
-    --placement-policy=tpu7x-2x2x2-workload-policy \
+    --placement-policy="${WORKLOAD_POLICY_NAME:-${CLUSTER_NAME}-2x2x2-policy}" \
     --project="${PROJECT_ID}" \
     --spot
 # [END hypercomputer_tpu_infer_qwen3_coder_create_nodepools_spot]
@@ -90,7 +95,7 @@ gcloud container node-pools create tpu7x-pool-0 \
     --node-locations="${ZONE}" \
     --machine-type=tpu7x-standard-4t \
     --num-nodes=2 \
-    --placement-policy=tpu7x-2x2x2-workload-policy \
+    --placement-policy="${WORKLOAD_POLICY_NAME:-${CLUSTER_NAME}-2x2x2-policy}" \
     --reservation-affinity=specific \
     --reservation="${RESERVATION}" \
     --project="${PROJECT_ID}"
@@ -101,7 +106,7 @@ gcloud container node-pools create tpu7x-pool-1 \
     --node-locations="${ZONE}" \
     --machine-type=tpu7x-standard-4t \
     --num-nodes=2 \
-    --placement-policy=tpu7x-2x2x2-workload-policy \
+    --placement-policy="${WORKLOAD_POLICY_NAME:-${CLUSTER_NAME}-2x2x2-policy}" \
     --reservation-affinity=specific \
     --reservation="${RESERVATION}" \
     --project="${PROJECT_ID}"
@@ -196,11 +201,14 @@ gcloud container clusters get-credentials "${CLUSTER_NAME}" --location="${REGION
 
 # [START hypercomputer_tpu_infer_qwen3_coder_create_secret]
 kubectl create secret generic hf-secret \
-    --from-literal=hf_api_token="${HF_TOKEN}"
+    --from-literal=hf_api_token="${HF_TOKEN:?}" \
+    --dry-run=client -o yaml | kubectl apply --server-side --field-manager=tutorial-setup --force-conflicts -f -
 # [END hypercomputer_tpu_infer_qwen3_coder_create_secret]
 
 # [START hypercomputer_tpu_infer_qwen3_coder_install_lws]
-kubectl apply --server-side -k github.com/kubernetes-sigs/lws/config/default?ref=main
+kubectl apply --server-side -f https://github.com/kubernetes-sigs/lws/releases/download/v1.0.0/manifests.yaml
 echo "Waiting for LWS controller to be ready..."
 kubectl wait --for=condition=Available --timeout=300s deployment/lws-controller-manager -n lws-system
+kubectl wait --for=jsonpath='{.webhooks[0].clientConfig.caBundle}' --timeout=300s validatingwebhookconfiguration/lws-validating-webhook-configuration
+kubectl wait --for=jsonpath='{.webhooks[0].clientConfig.caBundle}' --timeout=300s mutatingwebhookconfiguration/lws-mutating-webhook-configuration
 # [END hypercomputer_tpu_infer_qwen3_coder_install_lws]
