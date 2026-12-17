@@ -16,6 +16,13 @@
 
 set -euo pipefail
 
+echo "Verifying A4 reservation..."
+# [START hypercomputer_gpu_train_qwen_megatron_gke_preflight]
+if [ -n "${RESERVATION_NAME:-}" ] && [[ "${RESERVATION_NAME}" != YOUR_* && "${RESERVATION_NAME}" != */* ]]; then
+  gcloud compute reservations describe "${RESERVATION_NAME}" --zone="${ZONE:?}" --project="${PROJECT_ID:?}" >/dev/null
+fi
+# [END hypercomputer_gpu_train_qwen_megatron_gke_preflight]
+
 echo "Downloading Cluster Toolkit ${CLUSTER_TOOLKIT_VERSION}..."
 if [[ ! -x "cluster-toolkit/gcluster" ]]; then
 # [START hypercomputer_gpu_train_qwen_megatron_gke_toolkit_download]
@@ -74,7 +81,7 @@ vars:
 EOF
 # [END hypercomputer_gpu_train_qwen_megatron_gke_deployment_configure]
 
-echo "Deploying the A4 GKE cluster (this takes ~18-20 minutes)..."
+echo "Deploying the A4 GKE cluster (this takes ~20-35 minutes)..."
 # [START hypercomputer_gpu_train_qwen_megatron_gke_cluster_create]
 ./gcluster deploy \
   --download-dependencies \

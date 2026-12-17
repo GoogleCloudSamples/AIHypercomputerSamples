@@ -93,6 +93,8 @@ spec:
                     fieldPath: metadata.annotations['batch.kubernetes.io/job-completion-index']
               - name: TRAIN_ITERS
                 value: "${TRAIN_ITERS}"
+              - name: RUN_NAME
+                value: "${RUN_NAME}"
               - name: GLOO_SOCKET_IFNAME
                 value: "eth0"
               - name: NCCL_DEBUG
@@ -120,12 +122,18 @@ spec:
                   make -C /opt/Megatron-Bridge/3rdparty/Megatron-LM/megatron/core/datasets >/dev/null 2>&1 || true
                 fi
                 echo "[Node ${NODE_RANK}] Staging tokenized C4 dataset and Qwen3 tokenizer to local NVMe..."
-                mkdir -p /tmp/megatron-data/tokenizer /checkpoint-data/qwen3-30b-a3b /checkpoint-data/data-cache /checkpoint-data/tb-logs
+                mkdir -p /tmp/megatron-data/tokenizer "/checkpoint-data/${RUN_NAME}" /checkpoint-data/data-cache "/checkpoint-data/${RUN_NAME}/tb-logs"
                 cp -rf /training-data/tokenizer/. /tmp/megatron-data/tokenizer/
                 cp -f /training-data/dataset/c4_qwen3_text_document.bin /tmp/megatron-data/c4_qwen3_text_document.bin
                 cp -f /training-data/dataset/c4_qwen3_text_document.idx /tmp/megatron-data/c4_qwen3_text_document.idx
                 echo "[Node ${NODE_RANK}] Waiting for Master DNS (${MASTER_ADDR})..."
+                dns_attempts=0
                 until getent hosts "${MASTER_ADDR}" >/dev/null 2>&1; do
+                  dns_attempts=$((dns_attempts + 1))
+                  if [ "${dns_attempts}" -ge 150 ]; then
+                    echo "Error: timed out after 300s waiting for Master DNS (${MASTER_ADDR})." >&2
+                    exit 1
+                  fi
                   sleep 2
                 done
                 cd /opt/Megatron-Bridge
@@ -157,19 +165,20 @@ spec:
                     --data rp2 \
                     --dataset_paths /tmp/megatron-data/c4_qwen3_text_document \
                     --index_mapping_dir /checkpoint-data/data-cache \
-                    --save_dir /checkpoint-data/qwen3-30b-a3b \
-                    --load_dir /checkpoint-data/qwen3-30b-a3b \
+                    --save_dir "/checkpoint-data/${RUN_NAME}" \
+                    --load_dir "/checkpoint-data/${RUN_NAME}" \
                     --save_interval 25 \
                     tokenizer.tokenizer_model=/tmp/megatron-data/tokenizer \
                     checkpoint.async_save=True \
                     checkpoint.use_persistent_ckpt_worker=True \
                     logger.log_throughput=True \
-                    logger.tensorboard_dir=/checkpoint-data/tb-logs \
+                    logger.tensorboard_dir="/checkpoint-data/${RUN_NAME}/tb-logs" \
                     train.manual_gc_interval=100 \
                     train.empty_unused_memory_level=1
               volumeMounts:
               - name: nvidia
                 mountPath: /usr/local/nvidia
+                readOnly: true
               - name: shared-memory
                 mountPath: /dev/shm
               - name: training-data

@@ -28,15 +28,17 @@ fi
 
 echo "Deleting Kubernetes workloads and Cloud Storage FUSE dataset/checkpoint objects..."
 # [START hypercomputer_gpu_train_qwen_megatron_gke_workload_cleanup]
-export TRAINING_BUCKET="${TRAINING_BUCKET:-$(kubectl get pv -o jsonpath='{.items[?(@.spec.storageClassName=="gcsfusecsi-training")].spec.csi.volumeHandle}' 2>/dev/null || true)}"
-export CHECKPOINT_BUCKET="${CHECKPOINT_BUCKET:-$(kubectl get pv -o jsonpath='{.items[?(@.spec.storageClassName=="gcsfusecsi-checkpointing")].spec.csi.volumeHandle}' 2>/dev/null || true)}"
-kubectl delete jobset -l kueue.x-k8s.io/queue-name=a4 --ignore-not-found || true
-kubectl delete job qwen3-data-prep --ignore-not-found || true
-if [[ -n "${TRAINING_BUCKET}" ]]; then
+if gcloud container clusters get-credentials "${CLUSTER_NAME:?}" --region="${REGION:?}" --project="${PROJECT_ID:?}"; then
+  export TRAINING_BUCKET="${TRAINING_BUCKET:-$(kubectl get pv -o jsonpath='{.items[?(@.spec.storageClassName=="gcsfusecsi-training")].spec.csi.volumeHandle}' 2>/dev/null || true)}"
+  export CHECKPOINT_BUCKET="${CHECKPOINT_BUCKET:-$(kubectl get pv -o jsonpath='{.items[?(@.spec.storageClassName=="gcsfusecsi-checkpointing")].spec.csi.volumeHandle}' 2>/dev/null || true)}"
+  kubectl delete jobset -l kueue.x-k8s.io/queue-name=a4 --ignore-not-found || true
+  kubectl delete job qwen3-data-prep --ignore-not-found || true
+fi
+if [[ -n "${TRAINING_BUCKET:-}" ]]; then
   gcloud storage rm --recursive "gs://${TRAINING_BUCKET}/dataset" "gs://${TRAINING_BUCKET}/tokenizer" || true
 fi
-if [[ -n "${CHECKPOINT_BUCKET}" ]]; then
-  gcloud storage rm --recursive "gs://${CHECKPOINT_BUCKET}/qwen3-30b-a3b" "gs://${CHECKPOINT_BUCKET}/data-cache" "gs://${CHECKPOINT_BUCKET}/tb-logs" || true
+if [[ -n "${CHECKPOINT_BUCKET:-}" ]]; then
+  gcloud storage rm --recursive "gs://${CHECKPOINT_BUCKET}/qwen3-30b-a3b*" "gs://${CHECKPOINT_BUCKET}/data-cache" "gs://${CHECKPOINT_BUCKET}/tb-logs" || true
 fi
 # [END hypercomputer_gpu_train_qwen_megatron_gke_workload_cleanup]
 
@@ -102,6 +104,7 @@ delete_gke_cluster_with_gcloud() {
     echo "gcloud cluster delete attempt ${attempt} failed; waiting 10s before retrying..." >&2
     sleep 10
   done
+  return 1
 }
 
 cleanup_bg_jobs() {
@@ -126,17 +129,18 @@ fi
 if [[ "${use_pre_delete}" == "true" ]]; then
   echo "Detected external firewall rules on GKE ANP networks (gke-anp-${cluster_hash}). Pre-deleting GKE cluster before running gcluster destroy..."
   start_anp_fw_watcher
-  delete_gke_cluster_with_gcloud
+  delete_gke_cluster_with_gcloud || true
   # Stop the ANP watcher before gcluster destroy so no concurrent firewall mutations run.
   stop_anp_fw_watcher
 fi
 
 echo "Destroying the Cluster Toolkit deployment..."
+destroy_ok="false"
 if [[ -d "cluster-toolkit/${CLUSTER_NAME}" && -x "cluster-toolkit/gcluster" ]]; then
   cd cluster-toolkit
   (
 # [START hypercomputer_gpu_train_qwen_megatron_gke_cluster_cleanup]
-./gcluster destroy "${CLUSTER_NAME:?}" --robust --auto-approve
+./gcluster destroy "${CLUSTER_NAME:?}" --download-dependencies --robust --auto-approve
 # [END hypercomputer_gpu_train_qwen_megatron_gke_cluster_cleanup]
   ) &
   destroy_pid=$!
@@ -152,15 +156,18 @@ if [[ -d "cluster-toolkit/${CLUSTER_NAME}" && -x "cluster-toolkit/gcluster" ]]; 
   destroy_rc=$?
   stop_destroy_watchdog
 
-  if [[ "${destroy_rc}" -ne 0 ]]; then
+  if [[ "${destroy_rc}" -eq 0 ]]; then
+    destroy_ok="true"
+  else
     echo "gcluster destroy exited with status ${destroy_rc}. Running fallback cluster delete and retry..." >&2
     if gcloud container clusters describe "${CLUSTER_NAME}" --location="${REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
       start_anp_fw_watcher
-      delete_gke_cluster_with_gcloud
+      delete_gke_cluster_with_gcloud || true
       stop_anp_fw_watcher
     fi
     for attempt in 1 2; do
-      if ./gcluster destroy "${CLUSTER_NAME:?}" --robust --auto-approve; then
+      if ./gcluster destroy "${CLUSTER_NAME:?}" --download-dependencies --robust --auto-approve; then
+        destroy_ok="true"
         break
       fi
       echo "gcluster destroy retry ${attempt} failed; waiting 15s before retrying..." >&2
@@ -172,8 +179,12 @@ else
   echo "Deployment directory cluster-toolkit/${CLUSTER_NAME} not found. Checking for live GKE cluster..." >&2
   if gcloud container clusters describe "${CLUSTER_NAME}" --location="${REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
     start_anp_fw_watcher
-    delete_gke_cluster_with_gcloud
+    if delete_gke_cluster_with_gcloud; then
+      destroy_ok="true"
+    fi
     stop_anp_fw_watcher
+  else
+    destroy_ok="true"
   fi
 fi
 
@@ -235,11 +246,18 @@ for sa in "${CLUSTER_NAME}-gke-np-sa@${PROJECT_ID}.iam.gserviceaccount.com" \
   fi
 done
 
+if [[ "${destroy_ok}" != "true" ]] || \
+   gcloud container clusters describe "${CLUSTER_NAME}" --location="${REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1 || \
+   gcloud compute networks describe "${CLUSTER_NAME}-net-0" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+  echo "Error: infrastructure teardown did not complete cleanly; preserving gs://${BUCKET_NAME}." >&2
+  exit 1
+fi
+
 if gcloud storage buckets describe "gs://${BUCKET_NAME}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
 # [START hypercomputer_gpu_train_qwen_megatron_gke_tf_bucket_cleanup]
 gcloud storage rm --recursive "gs://${BUCKET_NAME:?}"
 # [END hypercomputer_gpu_train_qwen_megatron_gke_tf_bucket_cleanup]
 fi
 
-rm -rf cluster-toolkit pretrain_run1_node0.log pretrain_run1_node1.log
+rm -rf cluster-toolkit pretrain_run1_node0.log pretrain_run1_node1.log .run_name
 echo "Cleanup completed."

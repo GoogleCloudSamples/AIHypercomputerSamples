@@ -16,7 +16,10 @@
 
 set -euo pipefail
 
-echo "=== 1. Validating Cloud Storage dataset and checkpoints ==="
+[ -f .run_name ] && RUN_NAME="$(cat .run_name)"
+: "${RUN_NAME:?Error: RUN_NAME is not set. Export RUN_NAME or run 3_pretrain.sh first.}"
+
+echo "=== 1. Validating Cloud Storage dataset and checkpoints (RUN_NAME=${RUN_NAME}) ==="
 TRAINING_BUCKET="$(kubectl get pv -o jsonpath='{.items[?(@.spec.storageClassName=="gcsfusecsi-training")].spec.csi.volumeHandle}')"
 CHECKPOINT_BUCKET="$(kubectl get pv -o jsonpath='{.items[?(@.spec.storageClassName=="gcsfusecsi-checkpointing")].spec.csi.volumeHandle}')"
 
@@ -29,7 +32,7 @@ for path in \
   "gs://${TRAINING_BUCKET}/dataset/c4_qwen3_text_document.bin" \
   "gs://${TRAINING_BUCKET}/dataset/c4_qwen3_text_document.idx" \
   "gs://${TRAINING_BUCKET}/tokenizer/tokenizer.json" \
-  "gs://${CHECKPOINT_BUCKET}/qwen3-30b-a3b/latest_checkpointed_iteration.txt"; do
+  "gs://${CHECKPOINT_BUCKET}/${RUN_NAME}/latest_checkpointed_iteration.txt"; do
   if ! gcloud storage ls "${path}" >/dev/null 2>&1; then
     echo "Validation failed: expected object not found: ${path}" >&2
     exit 1
@@ -37,15 +40,15 @@ for path in \
 done
 
 for iter_dir in iter_0000025 iter_0000050; do
-  shard_count=$( (gcloud storage ls "gs://${CHECKPOINT_BUCKET}/qwen3-30b-a3b/${iter_dir}/*.distcp" 2>/dev/null || true) | wc -l | tr -d ' ')
+  shard_count=$( (gcloud storage ls "gs://${CHECKPOINT_BUCKET}/${RUN_NAME}/${iter_dir}/*.distcp" 2>/dev/null || true) | wc -l | tr -d ' ')
   if [ "${shard_count}" -lt 1 ]; then
-    echo "Validation failed: no .distcp shards found in gs://${CHECKPOINT_BUCKET}/qwen3-30b-a3b/${iter_dir}/" >&2
+    echo "Validation failed: no .distcp shards found in gs://${CHECKPOINT_BUCKET}/${RUN_NAME}/${iter_dir}/" >&2
     exit 1
   fi
   echo "Verified ${iter_dir}: ${shard_count} .distcp shards present."
 done
 
-LATEST_ITER=$(gcloud storage cat "gs://${CHECKPOINT_BUCKET}/qwen3-30b-a3b/latest_checkpointed_iteration.txt" | tr -d '[:space:]')
+LATEST_ITER=$(gcloud storage cat "gs://${CHECKPOINT_BUCKET}/${RUN_NAME}/latest_checkpointed_iteration.txt" | tr -d '[:space:]')
 if [ "${LATEST_ITER}" != "55" ]; then
   echo "Validation failed: expected latest_checkpointed_iteration.txt to be 55, got '${LATEST_ITER}'." >&2
   exit 1

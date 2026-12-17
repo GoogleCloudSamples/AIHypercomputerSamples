@@ -28,10 +28,9 @@ echo "Checkpoint PVC: ${CHECKPOINT_PVC}"
 : "${CHECKPOINT_PVC:?CHECKPOINT_PVC was not found in the cluster}"
 
 # Jobs are immutable, so remove any leftover job from a previous run.
-kubectl delete job qwen3-data-prep --ignore-not-found
-
 echo "Submitting the tokenized C4 dataset preparation Job..."
 # [START hypercomputer_gpu_train_qwen_megatron_gke_data_prep_run]
+kubectl delete job qwen3-data-prep --ignore-not-found
 envsubst '${TRAINING_PVC}' < qwen3-data-prep.yaml | kubectl apply -f -
 # [START_EXCLUDE silent]
 LIMIT=120

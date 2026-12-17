@@ -21,12 +21,14 @@ export CHECKPOINT_PVC="$(kubectl get pvc -o jsonpath='{.items[?(@.spec.storageCl
 : "${TRAINING_PVC:?TRAINING_PVC was not found in the cluster}"
 : "${CHECKPOINT_PVC:?CHECKPOINT_PVC was not found in the cluster}"
 
-echo "Relaunching Qwen3-30B-A3B JobSet to resume from iter_0000050 through iteration 55 (~20-25 minutes)..."
+[ -f .run_name ] && export RUN_NAME="$(cat .run_name)"
+echo "Relaunching Qwen3-30B-A3B JobSet (RUN_NAME=${RUN_NAME:-}) to resume from iter_0000050 through iteration 55 (~20-25 minutes)..."
 # [START hypercomputer_gpu_train_qwen_megatron_gke_resume_training]
-kubectl delete jobset qwen3-30b-a3b
+: "${RUN_NAME:?Export RUN_NAME from the initial pre-training step first}"
+kubectl delete jobset qwen3-30b-a3b --ignore-not-found
 kubectl wait --for=delete pod -l jobset.sigs.k8s.io/jobset-name=qwen3-30b-a3b --timeout=300s || true
 export TRAIN_ITERS=55
-envsubst '${TRAINING_PVC} ${CHECKPOINT_PVC} ${TRAIN_ITERS}' < qwen3-30b-a3b-pretrain-jobset.yaml | kubectl apply -f -
+envsubst '${TRAINING_PVC} ${CHECKPOINT_PVC} ${TRAIN_ITERS} ${RUN_NAME}' < qwen3-30b-a3b-pretrain-jobset.yaml | kubectl apply -f -
 kubectl wait --for=create job/qwen3-30b-a3b-w-0 --timeout=300s
 kubectl wait --for=jsonpath='{.status.ready}'=2 job/qwen3-30b-a3b-w-0 --timeout=1200s
 # [START_EXCLUDE silent]
