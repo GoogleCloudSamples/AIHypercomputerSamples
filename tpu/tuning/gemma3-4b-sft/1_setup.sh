@@ -15,6 +15,7 @@
 
 set -euo pipefail
 
+create_instance() {
 # [START hypercomputer_tpu_tune_gemma3_sft_create]
 gcloud compute instances create "${NAME}" \
     --zone="${ZONE}" \
@@ -31,6 +32,21 @@ gcloud compute instances create "${NAME}" \
     --reservation-affinity=specific \
     --reservation="${RESERVATION}"
 # [END hypercomputer_tpu_tune_gemma3_sft_create]
+}
+
+# Retry if the subnet is temporarily "not ready" while another sample is updating it
+for i in {1..10}; do
+  if output=$(create_instance 2>&1); then
+    echo "${output}"
+    break
+  fi
+  echo "${output}"
+  if [[ "${output}" != *"is not ready"* ]] || [ "${i}" -eq 10 ]; then
+    exit 1
+  fi
+  echo "Subnet is not ready, retrying in 30 seconds (attempt ${i}/10)..."
+  sleep 30
+done
 
 LIMIT=60
 count=0
