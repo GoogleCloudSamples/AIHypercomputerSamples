@@ -21,6 +21,9 @@ gcloud auth application-default login
 
 # [START hypercomputer_tpu_train_muse_glimmer_30b_install_cluster_toolkit]
 OS=$(uname -s | tr '[:upper:]' '[:lower:]')
+case "${OS}" in
+  darwin) OS="mac" ;;
+esac
 ARCH=$(uname -m)
 case "${ARCH}" in
   x86_64) ARCH="amd64" ;;
