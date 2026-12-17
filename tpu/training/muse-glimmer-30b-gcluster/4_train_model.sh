@@ -26,31 +26,27 @@ kubectl wait --for=condition=Available --timeout=300s deployment/kueue-controlle
 echo "[$(date)] ==================== Configuring the Muse Glimmer 30B workload... ===================="
 # [START hypercomputer_tpu_train_muse_glimmer_30b_set_config]
 export CONFIG=muse_glimmer_30b_fused_ce
-export EXTRA="--training.max-context-length=8192 --training.num-tokens-per-microbatch-per-dp-rank=8192"
-export WORKLOAD_NAME="${CLUSTER_NAME}-mg30b"
+export EXTRA="--training.max-context-length=4096 --training.num-tokens-per-microbatch-per-dp-rank=4096 --tpu-config.graph-trainer-fsdp-schedule=interleave"
+export WORKLOAD_NAME="${CLUSTER_NAME:?}-mg30b"
 # [END hypercomputer_tpu_train_muse_glimmer_30b_set_config]
 
 echo "[$(date)] ==================== Submitting the training job ${WORKLOAD_NAME}... ===================="
-# On the first submission, gcluster asks whether to create the default Kueue resources.
-# The here-string answers "Y" so that the script runs unattended.
-{
 # [START hypercomputer_tpu_train_muse_glimmer_30b_submit_job]
 ./gcluster job submit \
   --skip-prereqs \
-  --mount "${BASE_OUTPUT_DIR};/job-logs;rw" \
-  --name "${WORKLOAD_NAME}" --cluster "${CLUSTER_NAME}" \
-  --project "${PROJECT_ID}" --location "${ZONE}" \
+  --mount "${BASE_OUTPUT_DIR:?};/job-logs;rw" \
+  --name "${WORKLOAD_NAME:?}" --cluster "${CLUSTER_NAME:?}" \
+  --project "${PROJECT_ID:?}" --location "${REGION:?}" \
   --restarts 0 \
-  --compute-type v6e-64 --topology "${TOPOLOGY}" --num-slices 1 \
-  --image "${WORKLOAD_IMAGE}" \
+  --compute-type v6e-32 --topology "${TOPOLOGY:?}" --num-slices 1 \
+  --image "${WORKLOAD_IMAGE:?}" \
   --gke-disable-parallel-containers \
   --env=PYTHONUNBUFFERED=1 \
-  --env=WORKERS_0_HOSTNAME=${WORKLOAD_NAME}-main-job-0-0.${WORKLOAD_NAME} \
+  --env="WORKERS_0_HOSTNAME=${WORKLOAD_NAME:?}-main-job-0-0.${WORKLOAD_NAME:?}" \
   --env=JAX_PLATFORMS= \
-  --env="TORCHRUN_WORKLOAD_OVERRIDE=--training.steps=30 --dump-folder=/job-logs/${WORKLOAD_NAME} --metrics.save-tb-folder=tb --metrics.enable-tensorboard --debug.save-config-file=torchtitan_config.json --module=torchtitan.experiments.tpu.muse_glimmer --config=${CONFIG} ${EXTRA}" \
-  --command "torchrun --nnodes=${NNODES} --nproc_per_node=${NPROC_PER_NODE} --rdzv_backend=static --rdzv_endpoint=\${WORKERS_0_HOSTNAME}:29501 --node_rank=\${TPU_WORKER_ID} -m torchtitan.experiments.tpu.train \${TORCHRUN_WORKLOAD_OVERRIDE}"
+  --env="TORCHRUN_WORKLOAD_OVERRIDE=--training.steps=30 --dump-folder=/job-logs/${WORKLOAD_NAME:?} --metrics.save-tb-folder=tb --metrics.enable-tensorboard --debug.save-config-file=torchtitan_config.json --module=torchtitan.experiments.tpu.muse_glimmer --config=${CONFIG:?} ${EXTRA:?}" \
+  --command "torchrun --nnodes=${NNODES:?} --nproc_per_node=${NPROC_PER_NODE:?} --rdzv_backend=static --rdzv_endpoint=\${WORKERS_0_HOSTNAME}:29501 --node_rank=\${TPU_WORKER_ID} -m torchtitan.experiments.tpu.train \${TORCHRUN_WORKLOAD_OVERRIDE}"
 # [END hypercomputer_tpu_train_muse_glimmer_30b_submit_job]
-} <<< "Y"
 
 echo "[$(date)] ==================== Waiting for ${WORKLOAD_NAME} to finish (timeout ${train_timeout_seconds}s)... ===================="
 leader_selector="jobset.sigs.k8s.io/jobset-name=${WORKLOAD_NAME},batch.kubernetes.io/job-completion-index=0,jobset.sigs.k8s.io/job-index=0"

@@ -17,11 +17,11 @@
 set -euo pipefail
 
 echo "[$(date)] ==================== Creating Artifact Registry repository... ===================="
-if gcloud artifacts repositories describe "$AR_REPO" --location="$REGION" --project="$PROJECT_ID" >/dev/null 2>&1; then
+if gcloud artifacts repositories describe "${AR_REPO:?}" --location="${REGION:?}" --project="${PROJECT_ID:?}" >/dev/null 2>&1; then
   echo "Artifact Registry repository ${AR_REPO} already exists. Skipping creation."
 else
   # [START hypercomputer_tpu_train_muse_glimmer_30b_create_repository]
-  gcloud artifacts repositories create "$AR_REPO" --repository-format=docker --location="$REGION" --project="$PROJECT_ID"
+  gcloud artifacts repositories create "${AR_REPO:?}" --repository-format=docker --location="${REGION:?}" --project="${PROJECT_ID:?}"
   # [END hypercomputer_tpu_train_muse_glimmer_30b_create_repository]
 fi
 
@@ -29,7 +29,8 @@ echo "[$(date)] ==================== Cloning TorchTitan... ===================="
 # [START hypercomputer_tpu_train_muse_glimmer_30b_clone_torchtitan]
 git clone https://github.com/google-pytorch/torchtitan.git
 cd torchtitan && git checkout torch-tpu-v0.2.0
-sed -i 's/libtpu==0.0.50/libtpu==0.0.54/' torchtitan/experiments/tpu/requirements.txt
+sed 's/libtpu==0.0.50/libtpu==0.0.54/' torchtitan/experiments/tpu/requirements.txt > requirements.txt.tmp \
+  && mv requirements.txt.tmp torchtitan/experiments/tpu/requirements.txt
 # [END hypercomputer_tpu_train_muse_glimmer_30b_clone_torchtitan]
 
 echo "[$(date)] ==================== Writing Cloud Build configuration... ===================="
@@ -49,8 +50,8 @@ EOF
 
 echo "[$(date)] ==================== Building and pushing ${WORKLOAD_IMAGE}... ===================="
 # [START hypercomputer_tpu_train_muse_glimmer_30b_build_image]
-gcloud builds submit --project "$PROJECT_ID" --region "$REGION" \
-  --config cloudbuild.yaml --substitutions=_IMAGE="$WORKLOAD_IMAGE" .
+gcloud builds submit --project "${PROJECT_ID:?}" --region "${REGION:?}" \
+  --config cloudbuild.yaml --substitutions=_IMAGE="${WORKLOAD_IMAGE:?}" .
 # [END hypercomputer_tpu_train_muse_glimmer_30b_build_image]
 
 echo "[$(date)] ==================== Image build completed. ===================="

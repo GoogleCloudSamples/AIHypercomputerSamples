@@ -23,15 +23,16 @@ export RESERVATION_NAME="YOUR_RESERVATION_NAME"
 export TF_STATE_BUCKET="YOUR_STATE_BUCKET_NAME"
 export BUCKET_NAME="YOUR_OUTPUT_BUCKET_NAME"
 export AR_REPO="YOUR_REPOSITORY_NAME"
-export TOPOLOGY="8x8"
-export NNODES=16
+export TOPOLOGY="4x8"
+export NNODES=8
 export NPROC_PER_NODE=4
-export BASE_OUTPUT_DIR="gs://${BUCKET_NAME}"
-export WORKLOAD_IMAGE="${REGION}-docker.pkg.dev/${PROJECT_ID}/${AR_REPO}/torchtitan-runner:torch-tpu-v0.2.0"
-export CTK_VERSION="1.106.0"
+export BASE_OUTPUT_DIR="gs://${BUCKET_NAME:?}"
+export WORKLOAD_IMAGE="${REGION:?}-docker.pkg.dev/${PROJECT_ID:?}/${AR_REPO:?}/torchtitan-runner:torch-tpu-v0.2.0"
+export CLUSTER_TOOLKIT_VERSION="v1.110.0"
+export WORK_DIR="${HOME}/muse-glimmer-30b"
 
-gcloud config set project "${PROJECT_ID}"
-gcloud auth application-default set-quota-project "${PROJECT_ID}"
+gcloud config set project "${PROJECT_ID:?}"
+gcloud auth application-default set-quota-project "${PROJECT_ID:?}"
 # [END hypercomputer_tpu_train_muse_glimmer_30b_env]
 
 # Ensure CLUSTER_NAME is <= 20 chars so that the service account IDs that

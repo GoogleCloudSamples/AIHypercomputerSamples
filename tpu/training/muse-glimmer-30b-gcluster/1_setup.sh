@@ -24,10 +24,17 @@ for tool in gcloud kubectl gke-gcloud-auth-plugin git curl tar; do
   fi
 done
 
-echo "[$(date)] ==================== Installing Cluster Toolkit ${CTK_VERSION:?}... ===================="
-# Download the prebuilt Cluster Toolkit bundle into the sample directory
-curl -fsSL -O "https://github.com/GoogleCloudPlatform/cluster-toolkit/releases/download/v${CTK_VERSION}/gcluster_bundle_linux_amd64.tgz"
-tar -xzf gcluster_bundle_linux_amd64.tgz
+echo "[$(date)] ==================== Installing Cluster Toolkit ${CLUSTER_TOOLKIT_VERSION:?}... ===================="
+# Download and extract the prebuilt Cluster Toolkit bundle for this OS and CPU
+# architecture into the sample directory.
+OS=$(uname -s | tr '[:upper:]' '[:lower:]')
+ARCH=$(uname -m)
+case "${ARCH}" in
+  x86_64) ARCH="amd64" ;;
+  arm64|aarch64) ARCH="arm64" ;;
+esac
+curl -fsSL "https://github.com/GoogleCloudPlatform/cluster-toolkit/releases/download/${CLUSTER_TOOLKIT_VERSION:?}/gcluster_bundle_${OS}_${ARCH}.tgz" \
+  | tar -xz
 ./gcluster --version
 
 echo "[$(date)] ==================== Cluster Toolkit is installed. ===================="

@@ -17,11 +17,13 @@
 set -uo pipefail
 
 echo "[$(date)] ==================== Deleting jobs and Kueue queues... ===================="
-if gcloud container clusters get-credentials "$CLUSTER_NAME" --location "$REGION" --project "$PROJECT_ID" >/dev/null 2>&1; then
+if gcloud container clusters get-credentials "${CLUSTER_NAME:?}" --location "${REGION:?}" --project "${PROJECT_ID:?}" >/dev/null 2>&1; then
   # [START hypercomputer_tpu_train_muse_glimmer_30b_delete_jobs]
-  kubectl delete jobset --all
-  kubectl delete localqueue --all
-  kubectl delete clusterqueue,resourceflavor --all
+  kubectl delete jobset --all -A --ignore-not-found --wait=true --timeout=60s
+  kubectl delete workload --all -A --ignore-not-found --wait=true --timeout=60s
+  kubectl delete localqueue --all -A --ignore-not-found --wait=true --timeout=60s
+  kubectl delete clusterqueue --all --ignore-not-found --wait=true --timeout=60s
+  kubectl delete resourceflavor --all --ignore-not-found --wait=true --timeout=60s
   # [END hypercomputer_tpu_train_muse_glimmer_30b_delete_jobs]
 else
   echo "Cluster ${CLUSTER_NAME} not reachable. Skipping Kubernetes resource deletion."
@@ -53,7 +55,7 @@ cleanup_anp_firewalls
 echo "[$(date)] ==================== Destroying the cluster... ===================="
 if [ -x ./gcluster ] && [ -d "${CLUSTER_NAME}" ]; then
   # [START hypercomputer_tpu_train_muse_glimmer_30b_destroy_cluster]
-  ./gcluster destroy "$CLUSTER_NAME" --auto-approve
+  ./gcluster destroy "${CLUSTER_NAME:?}" --robust --auto-approve
   # [END hypercomputer_tpu_train_muse_glimmer_30b_destroy_cluster]
 else
   echo "Cluster Toolkit binary or deployment directory not found. Skipping gcluster destroy."
@@ -105,6 +107,13 @@ if gcloud compute networks describe "${CLUSTER_NAME}-net-0" --project="${PROJECT
   gcloud compute networks delete "${CLUSTER_NAME}-net-0" --project="${PROJECT_ID}" --quiet 2>/dev/null || true
 fi
 
+echo "[$(date)] ==================== Verifying that cluster resources are deleted... ===================="
+# [START hypercomputer_tpu_train_muse_glimmer_30b_verify_cleanup]
+gcloud container clusters list --project="${PROJECT_ID:?}" --filter="name=${CLUSTER_NAME:?}"
+gcloud compute networks list --project="${PROJECT_ID:?}" --filter="name:${CLUSTER_NAME:?}*"
+gcloud compute addresses list --project="${PROJECT_ID:?}" --filter="name:${CLUSTER_NAME:?}*"
+# [END hypercomputer_tpu_train_muse_glimmer_30b_verify_cleanup]
+
 echo "[$(date)] ==================== Deleting buckets and the Artifact Registry repository... ===================="
 # The Terraform state bucket is deleted only after the cluster is destroyed.
 for bucket in "${BUCKET_NAME:-}" "${TF_STATE_BUCKET:-}"; do
@@ -120,7 +129,7 @@ if [ -n "${AR_REPO:-}" ] && [[ "${AR_REPO}" != YOUR_* ]] && gcloud artifacts rep
 fi
 
 echo "[$(date)] ==================== Removing local files... ===================="
-rm -rf .ghpc "${CLUSTER_NAME}" gcluster examples community gcluster_bundle_linux_amd64.tgz \
+rm -rf .ghpc "${CLUSTER_NAME}" gcluster examples community \
   torchtitan gke-tpu-v6e.yaml "${CLUSTER_NAME}-deployment.yaml"
 
 echo "[$(date)] ==================== Resources cleaned up. ===================="
