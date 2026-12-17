@@ -33,10 +33,10 @@ export CHECKPOINT_BUCKET="${CHECKPOINT_BUCKET:-$(kubectl get pv -o jsonpath='{.i
 kubectl delete jobset -l kueue.x-k8s.io/queue-name=a4 --ignore-not-found || true
 kubectl delete job qwen3-data-prep --ignore-not-found || true
 if [[ -n "${TRAINING_BUCKET}" ]]; then
-  gcloud storage rm --recursive "gs://${TRAINING_BUCKET}/dataset" "gs://${TRAINING_BUCKET}/tokenizer" 2>/dev/null || true
+  gcloud storage rm --recursive "gs://${TRAINING_BUCKET}/dataset" "gs://${TRAINING_BUCKET}/tokenizer" || true
 fi
 if [[ -n "${CHECKPOINT_BUCKET}" ]]; then
-  gcloud storage rm --recursive "gs://${CHECKPOINT_BUCKET}/qwen3-30b-a3b" "gs://${CHECKPOINT_BUCKET}/data-cache" "gs://${CHECKPOINT_BUCKET}/tb-logs" 2>/dev/null || true
+  gcloud storage rm --recursive "gs://${CHECKPOINT_BUCKET}/qwen3-30b-a3b" "gs://${CHECKPOINT_BUCKET}/data-cache" "gs://${CHECKPOINT_BUCKET}/tb-logs" || true
 fi
 # [END hypercomputer_gpu_train_qwen_megatron_gke_workload_cleanup]
 
