@@ -17,19 +17,23 @@
 set -euo pipefail
 
 # Ensure JobSet and Kueue controllers are ready before workload submission
-kubectl wait --for=condition=Available --timeout=300s deployment/jobset-controller-manager -n jobset-system 2>/dev/null || true
-kubectl wait --for=condition=Available --timeout=300s deployment/kueue-controller-manager -n kueue-system 2>/dev/null || true
+kubectl wait --for=condition=Available --timeout=300s deployment/jobset-controller-manager -n jobset-system
+kubectl wait --for=condition=Available --timeout=300s deployment/kueue-controller-manager -n kueue-system
 
 echo "[$(date)] ==================== Submitting Training Workload... ===================="
 # [START hypercomputer_tpu_tune_qwen3_30b_rl_train]
+export RL_JOB_NAME="rl-qw-$(date +%m%d%H%M%S)"
+export RUN_NAME="${RL_JOB_NAME}"
+echo "Using RL_JOB_NAME=${RL_JOB_NAME}"
 ./gcluster job submit \
-  --name="qwen-rl" \
+  --name="${RL_JOB_NAME}" \
   --num-slices=1 \
   --image="${CLOUD_IMAGE_NAME:?}" \
   --compute-type="${COMPUTE_TYPE:?}" \
   --topology="${TOPOLOGY:?}" \
   --pathways \
   --pathways-gcs-location="gs://${GCS_BUCKET:?}/pathways/" \
+  --gke-custom-templates-path="./gke-templates" \
   --gke-ttl-after-finished="24h" \
   --restarts=0 \
   --env="GRPC_DNS_RESOLVER=native" \
@@ -40,21 +44,19 @@ echo "[$(date)] ==================== Submitting Training Workload... ===========
   --pathways-server-env="FLAGS_pathways_enforce_subset_devices_form_subslice=false" \
   --pathways-worker-env="GRPC_DNS_RESOLVER=native" \
   --pathways-worker-env="FLAGS_pathways_enforce_subset_devices_form_subslice=false" \
-  --command="(echo 190G > /sys/fs/cgroup/memory.max || echo 190G > /sys/fs/cgroup/memory/memory.limit_in_bytes) 2>/dev/null || true && \
-    export VLLM_HOST_IP=\$(hostname -I | awk '{print \$1}') && \
+  --command="export VLLM_HOST_IP=\$(hostname -I | awk '{print \$1}') && \
     export VLLM_ENABLE_V1_MULTIPROCESSING=0 && \
     python3 -c \"import pathlib, tunix.generate.vllm_sampler as vs; p = pathlib.Path(vs.__file__); p.write_text(p.read_text().replace('reshard_chunk_size: Optional[int] = None', 'reshard_chunk_size: Optional[int] = 4').replace('reshard_chunk_size=self.config.reshard_chunk_size', 'reshard_chunk_size=4'))\" && \
     python3 -c \"import pathlib, re; p = pathlib.Path('/deps/src/maxtext/trainers/post_train/rl/utils_rl.py'); p.write_text(re.sub('optax[.]adamw[(][^)]+[)]', 'optax.adafactor(learning_rate=learning_rate)', p.read_text()))\" && \
     JAX_PLATFORMS=proxy,cpu ENABLE_PATHWAYS_PERSISTENCE=1 \
     python3 -m maxtext.trainers.post_train.rl.train_rl \
-    run_name=rl \
+    run_name=${RUN_NAME} \
     base_output_directory=gs://${GCS_BUCKET}/${MODEL_NAME:?}/trained/ \
     model_name=${MODEL_NAME} \
     load_parameters_path=gs://${GCS_BUCKET}/${MODEL_NAME}/max-text-format/0/items/ \
-    hf_access_token=${HF_TOKEN:?} \
     data_template_path=maxtext/examples/chat_templates/openmathinstruct2_rl.json \
     num_batches=${NUM_BATCHES:?} \
-    num_test_batches=0 \
+    num_test_batches=1 \
     batch_size=8 \
     train_micro_batch_size=8 \
     max_target_length=512 \
@@ -86,33 +88,46 @@ echo "[$(date)] ==================== Submitting Training Workload... ===========
     vllm_hf_overrides='{\"architectures\": [\"MaxTextForCausalLM\"]}' \
     vllm_additional_config=\"{'maxtext_config': {'model_name': '${MODEL_NAME}', 'model_call_mode': 'inference', 'enable_dp_attention': false, 'allow_split_physical_axes': true, 'use_ragged_sort': false, 'ragged_gather_reduce_fallback': true, 'prefuse_moe_weights': true, 'weight_dtype': 'bfloat16'}}\""
 # [END hypercomputer_tpu_tune_qwen3_30b_rl_train]
+printf '%s\n' "${RUN_NAME}" > .run_name
 echo "[$(date)] ==================== Training Workload submitted. ===================="
 
 echo "[$(date)] ==================== Waiting for Training Workload to Start... ===================="
+POD_SELECTOR="jobset.sigs.k8s.io/jobset-name=${RL_JOB_NAME},jobset.sigs.k8s.io/replicatedjob-name=pathways-head"
 POD_NAME=""
-for i in {1..120}; do
-  POD_NAME=$(kubectl get pods -l job-name=qwen-rl-pathways-head-0 -o jsonpath="{.items[0].metadata.name}" 2>/dev/null || true)
-  if [ -z "$POD_NAME" ]; then
-    POD_NAME=$(kubectl get pods -l jobset.sigs.k8s.io/replicatedjob-name=pathways-head,jobset.sigs.k8s.io/jobset-name=qwen-rl -o jsonpath="{.items[0].metadata.name}" 2>/dev/null || true)
-  fi
-  if [ -n "$POD_NAME" ]; then
-    echo "Found training pod: ${POD_NAME}"
-    break
+POD_PHASE=""
+START_DEADLINE=$((SECONDS + 1200))
+while [ "${SECONDS}" -lt "${START_DEADLINE}" ]; do
+  POD_NAME=$(kubectl get pods -l "${POD_SELECTOR}" -o jsonpath="{.items[0].metadata.name}" 2>/dev/null || true)
+  if [ -n "${POD_NAME}" ]; then
+    POD_PHASE=$(kubectl get pod "${POD_NAME}" -o jsonpath='{.status.phase}' 2>/dev/null || true)
+    WAIT_REASON=$(kubectl get pod "${POD_NAME}" -o jsonpath='{.status.containerStatuses[*].state.waiting.reason} {.status.initContainerStatuses[*].state.waiting.reason}' 2>/dev/null || true)
+    case " ${POD_PHASE} ${WAIT_REASON} " in
+      *" Failed "*|*" CrashLoopBackOff "*|*" ImagePullBackOff "*|*" ErrImagePull "*|*" InvalidImageName "*|*" CreateContainerConfigError "*)
+        echo "ERROR: Training pod ${POD_NAME} failed (phase=${POD_PHASE}, reasons=${WAIT_REASON})." >&2
+        kubectl describe pod "${POD_NAME}" >&2 || true
+        exit 1
+        ;;
+    esac
+    if [ "${POD_PHASE}" = "Running" ] || [ "${POD_PHASE}" = "Succeeded" ]; then
+      echo "Training pod ${POD_NAME} is ${POD_PHASE}."
+      break
+    fi
   fi
   sleep 5
 done
 
-if [ -z "$POD_NAME" ]; then
-  echo "ERROR: Training pod was not created within timeout."
+if [ -z "${POD_NAME}" ] || { [ "${POD_PHASE}" != "Running" ] && [ "${POD_PHASE}" != "Succeeded" ]; }; then
+  echo "ERROR: Training pod for ${RL_JOB_NAME} did not reach Running/Succeeded within 1200s (phase=${POD_PHASE:-missing})." >&2
   exit 1
 fi
 
 echo "[$(date)] ==================== Streaming Training Logs... ===================="
-# Wait until pod is Ready before tailing logs
-kubectl wait --for=condition=Ready "pod/${POD_NAME}" --timeout=600s 2>/dev/null || true
-
-# Stream logs in a reconnect loop so XLA compilation silent pauses don't prematurely end the script
+LOG_DEADLINE=$((SECONDS + 14400))
 while true; do
+  if [ "${SECONDS}" -ge "${LOG_DEADLINE}" ]; then
+    echo "ERROR: Timed out after 14400s waiting for training pod ${POD_NAME} to finish." >&2
+    exit 1
+  fi
   CONTAINER_STATE=$(kubectl get pod "${POD_NAME}" -o jsonpath='{.status.containerStatuses[?(@.name=="workload-container")].state.terminated.reason}' 2>/dev/null || echo "")
   if [ -n "$CONTAINER_STATE" ]; then
     break

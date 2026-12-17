@@ -17,24 +17,27 @@
 set -euo pipefail
 
 # Ensure JobSet and Kueue controllers are ready before workload submission
-kubectl wait --for=condition=Available --timeout=300s deployment/jobset-controller-manager -n jobset-system 2>/dev/null || true
-kubectl wait --for=condition=Available --timeout=300s deployment/kueue-controller-manager -n kueue-system 2>/dev/null || true
+kubectl wait --for=condition=Available --timeout=300s deployment/jobset-controller-manager -n jobset-system
+kubectl wait --for=condition=Available --timeout=300s deployment/kueue-controller-manager -n kueue-system
 
-echo "[$(date)] ==================== Submitting Hugging Face Conversion Workload... ===================="
+[ -f .run_name ] && export RUN_NAME="$(cat .run_name)"
+echo "[$(date)] ==================== Submitting Hugging Face Conversion Workload (RUN_NAME=${RUN_NAME:-})... ===================="
 # [START hypercomputer_tpu_tune_qwen3_30b_rl_convert_hf]
+kubectl delete jobset qwen-mt-to-hf --ignore-not-found
 ./gcluster job submit \
   --name="qwen-mt-to-hf" \
   --num-slices=1 \
   --image="${CLOUD_IMAGE_NAME:?}" \
   --compute-type="${COMPUTE_TYPE:?}" \
   --topology="${TOPOLOGY:?}" \
+  --gke-custom-templates-path="./gke-templates" \
   --await-job-completion \
+  --timeout="2h" \
   --command="[ \"\$JOB_COMPLETION_INDEX\" != \"0\" ] || \
   python3 -m maxtext.checkpoint_conversion.to_huggingface \
   model_name=${MODEL_NAME:?} \
-  hf_access_token=${HF_TOKEN:?} \
-  load_parameters_path=gs://${GCS_BUCKET:?}/${MODEL_NAME}/trained/rl/checkpoints/actor/${NUM_BATCHES:?}/model_params/ \
-  base_output_directory=gs://${GCS_BUCKET}/${MODEL_NAME}/hf-trained/ \
+  load_parameters_path=gs://${GCS_BUCKET:?}/${MODEL_NAME}/trained/${RUN_NAME:?}/checkpoints/actor/${NUM_BATCHES:?}/model_params/ \
+  base_output_directory=gs://${GCS_BUCKET}/${MODEL_NAME}/hf-trained/${RUN_NAME:?}/ \
   skip_jax_distributed_system=true \
   hardware=cpu \
   scan_layers=True \
