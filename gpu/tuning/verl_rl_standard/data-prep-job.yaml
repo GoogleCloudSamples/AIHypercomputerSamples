@@ -19,6 +19,7 @@ metadata:
   name: data-prep-job
   namespace: ${NAMESPACE}
 spec:
+  backoffLimit: 0
   template:
     metadata:
       annotations:
@@ -28,12 +29,12 @@ spec:
         gke-gcsfuse/ephemeral-storage-limit: "20Gi"
     spec:
       serviceAccountName: ${KSA_NAME}
-      restartPolicy: OnFailure
+      restartPolicy: Never
       nodeSelector:
         cloud.google.com/gke-nodepool: "default-pool"
       containers:
       - name: prep-data
-        image: verlai/verl:vllm011.latest
+        image: verlai/verl:vllm011.dev7@sha256:3ce56ff018516b28ab9c4f4fc09d3aa67589074495ace75e2674b720aa4d0e5d
         resources:
           requests:
             cpu: "4"
@@ -86,7 +87,7 @@ spec:
           # Download model
           if [ ! -d "/data/Qwen2.5-32B-Instruct" ]; then
             echo "Downloading Qwen2.5-32B-Instruct..."
-            huggingface-cli download Qwen/Qwen2.5-32B-Instruct --local-dir /data/Qwen2.5-32B-Instruct --local-dir-use-symlinks False
+            hf download Qwen/Qwen2.5-32B-Instruct --local-dir /data/Qwen2.5-32B-Instruct
           else
             echo "Model Qwen2.5-32B-Instruct already exists in /data/Qwen2.5-32B-Instruct"
           fi

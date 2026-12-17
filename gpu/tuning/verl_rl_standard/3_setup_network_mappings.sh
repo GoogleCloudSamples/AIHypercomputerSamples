@@ -18,7 +18,7 @@ set -euo pipefail
 
 echo "Applying network mappings..."
 # [START hypercomputer_gpu_train_ray_verl_std_apply_network_mappings]
-envsubst < network-mapping.yaml | kubectl apply -f -
+envsubst '${GVNIC_NETWORK_PREFIX} ${RDMA_NETWORK_PREFIX}' < network-mapping.yaml | kubectl apply -f -
 # [END hypercomputer_gpu_train_ray_verl_std_apply_network_mappings]
 
 echo "Network mappings applied."

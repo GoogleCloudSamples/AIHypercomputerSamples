@@ -19,12 +19,26 @@ set -euo pipefail
 echo "Deploying RayCluster..."
 
 # [START hypercomputer_gpu_train_ray_verl_std_deploy_ray]
-envsubst < "ray-cluster-standard.yaml" | kubectl apply -f -
+if [[ "${GPU_TYPE:-}" == *"h200"* ]]; then
+  export WORKER_CPU="${WORKER_CPU:-180}"
+  export WORKER_MEMORY="${WORKER_MEMORY:-1900Gi}"
+else
+  export WORKER_CPU="${WORKER_CPU:-220}"
+  export WORKER_MEMORY="${WORKER_MEMORY:-2800Gi}"
+fi
+envsubst '${KSA_NAME} ${GPU_TYPE} ${WORKER_CPU} ${WORKER_MEMORY}' < "ray-cluster-standard.yaml" | kubectl apply -n "${NAMESPACE}" -f -
 echo "Waiting for Ray head and GPU worker Pods to pull images and become Ready (this takes ~2–5 minutes)..."
-until [ -n "$(kubectl get pods -l ray.io/cluster=b200-ray-cluster -n "${NAMESPACE}" --no-headers 2>/dev/null)" ]; do
-  sleep 2
-done
-kubectl wait --for=condition=ready pod -l ray.io/cluster=b200-ray-cluster -n "${NAMESPACE}" --timeout=1200s
+(
+  deadline=$((SECONDS + 300))
+  until [ -n "$(kubectl get pods -l ray.io/cluster=b200-ray-cluster -n "${NAMESPACE}" --no-headers 2>/dev/null)" ]; do
+    if [ "${SECONDS}" -ge "${deadline}" ]; then
+      echo "Error: Timed out waiting for RayCluster Pods." >&2
+      kubectl describe raycluster b200-ray-cluster -n "${NAMESPACE}" >&2 || true
+      exit 1
+    fi
+    sleep 2
+  done
+) && kubectl wait --for=condition=ready pod -l ray.io/cluster=b200-ray-cluster -n "${NAMESPACE}" --timeout=1200s
 # [END hypercomputer_gpu_train_ray_verl_std_deploy_ray]
 
 echo "Workload deployment initiated."
@@ -34,7 +48,7 @@ MAX_RETRIES=60
 RETRY_COUNT=0
 
 # An implementation of a loop that waits until at least one worker pod appears in the K8s API
-until kubectl get pods -n ${NAMESPACE} -l ray.io/node-type=worker 2>/dev/null | grep -qE "b200|ray|Running|Pending"; do
+until kubectl get pods -n ${NAMESPACE} -l "ray.io/cluster=b200-ray-cluster,ray.io/node-type=worker" 2>/dev/null | grep -qE "b200|ray|Running|Pending"; do
   RETRY_COUNT=$((RETRY_COUNT+1))
   if [ $RETRY_COUNT -ge $MAX_RETRIES ]; then
     echo "ERROR: Timeout waiting for Ray GPU worker pods to be created by Operator."
@@ -46,7 +60,7 @@ until kubectl get pods -n ${NAMESPACE} -l ray.io/node-type=worker 2>/dev/null | 
 done
 
 WORKER_TIMEOUT="${WORKER_TIMEOUT:-1200s}"
-WORKER_LABELS="ray.io/node-type=worker"
+WORKER_LABELS="ray.io/cluster=b200-ray-cluster,ray.io/node-type=worker"
 echo "Ray GPU worker pods detected! Waiting up to ${WORKER_TIMEOUT} for Ready status..."
 if ! kubectl wait --for=condition=ready pod \
   -l "${WORKER_LABELS}" \

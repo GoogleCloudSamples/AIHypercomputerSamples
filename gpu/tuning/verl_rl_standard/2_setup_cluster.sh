@@ -18,13 +18,14 @@ set -euo pipefail
 
 # Create GKE Standard Cluster
 if ! gcloud container clusters describe ${CLUSTER_NAME} --location=${CONTROL_PLANE_REGION} --project=${PROJECT_ID} >/dev/null 2>&1; then
-  echo "Creating GKE Standard cluster ${CLUSTER_NAME}..."
-
   if [[ "${CPU_MACHINE_TYPE:-YOUR_CPU_MACHINE_TYPE}" == "YOUR_CPU_MACHINE_TYPE" ]]; then
     CPU_MACHINE_TYPE="n2-standard-16"
   fi
 
   # [START hypercomputer_gpu_train_ray_verl_std_create_cluster]
+  echo "Creating GKE Standard cluster ${CLUSTER_NAME} (this typically takes 5-10 minutes)..."
+  # To check progress from another terminal:
+  # gcloud container operations list --filter="targetLink~/${CLUSTER_NAME}" --location="${CONTROL_PLANE_REGION}" --project="${PROJECT_ID}"
   gcloud container clusters create ${CLUSTER_NAME} \
       --location=${CONTROL_PLANE_REGION} \
       --node-locations=${NODE_ZONE} \
@@ -118,10 +119,10 @@ else
   echo "Node pool gpu-pool already exists."
 fi
 
-# Install NCCL RDMA installer
+# Install NCCL RDMA installer (pinned commit SHA)
 echo "Installing NCCL RDMA installer..."
 # [START hypercomputer_gpu_train_ray_verl_std_install_nccl]
-kubectl apply -f https://raw.githubusercontent.com/GoogleCloudPlatform/container-engine-accelerators/refs/heads/master/gpudirect-rdma/nccl-rdma-installer.yaml
+kubectl apply -f https://raw.githubusercontent.com/GoogleCloudPlatform/container-engine-accelerators/64024ef6ff9a132ce40167e026fd820ac6ad243d/gpudirect-rdma/nccl-rdma-installer.yaml
 # [END hypercomputer_gpu_train_ray_verl_std_install_nccl]
 
 echo "Cluster setup complete."

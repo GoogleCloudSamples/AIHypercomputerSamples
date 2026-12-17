@@ -32,7 +32,7 @@ spec:
           cloud.google.com/gke-nodepool: "default-pool"
         containers:
         - name: ray-head
-          image: verlai/verl:vllm011.latest 
+          image: verlai/verl:vllm011.dev7@sha256:3ce56ff018516b28ab9c4f4fc09d3aa67589074495ace75e2674b720aa4d0e5d
           ports:
             - containerPort: 6379
               name: gcs-server
@@ -66,7 +66,7 @@ spec:
     maxReplicas: 2
     groupName: gpu-group
     rayStartParams:
-      num-cpus: "220"
+      num-cpus: "${WORKER_CPU}"
     template:
       metadata:
         annotations:
@@ -95,19 +95,19 @@ spec:
             effect: "NoSchedule"
         containers:
         - name: ray-worker
-          image: verlai/verl:vllm011.latest
+          image: verlai/verl:vllm011.dev7@sha256:3ce56ff018516b28ab9c4f4fc09d3aa67589074495ace75e2674b720aa4d0e5d
           env:
            - name: LD_LIBRARY_PATH
              value: /usr/local/nvidia/lib64
           resources:
             limits:
-              cpu: "220"
-              memory: "2800Gi"
+              cpu: "${WORKER_CPU}"
+              memory: "${WORKER_MEMORY}"
               nvidia.com/gpu: "8"
               ephemeral-storage: "1000Gi"
             requests:
-              cpu: "220"
-              memory: "2800Gi"
+              cpu: "${WORKER_CPU}"
+              memory: "${WORKER_MEMORY}"
               nvidia.com/gpu: "8"
               ephemeral-storage: "1000Gi"
           volumeMounts:
@@ -128,19 +128,10 @@ spec:
         - name: nvidia
           hostPath:
             path: /home/kubernetes/bin/nvidia
-        - name: lib64
-          hostPath:
-            path: /lib64
         - name: shared-memory
           emptyDir:
             medium: "Memory"
             sizeLimit: 250Gi 
-        - name: sys
-          hostPath:
-            path: /sys
-        - name: proc-sys
-          hostPath:
-            path: /proc/sys
         - name: ray-tmp-storage
           emptyDir: {}
         - name: training-bucket-vol

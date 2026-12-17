@@ -17,6 +17,7 @@
 set -euo pipefail
 
 # [START hypercomputer_gpu_train_ray_verl_std_create_env]
+# Use Python 3.11 or 3.12 (avoid Python 3.14) for compatibility with ray[default]==2.47.0.
 if [ ! -d "env" ]; then
   echo "Creating local virtual environment for Ray client..."
   python3 -m venv env
@@ -31,15 +32,15 @@ pip3 install "ray[default]==2.47.0"
 # Modify runtime-env.yaml based on GPU type if needed
 if [[ "${GPU_TYPE:-}" == *"h200"* ]]; then
     echo "H200 GPU detected. Updating NCCL_TUNER_CONFIG_PATH in runtime-env.yaml..."
-    sed -i 's|/usr/local/gib/configs/tuner_config_a4.txtpb|/usr/local/gib/configs/tuner_config_a3u.txtpb|g' runtime-env.yaml
+    sed 's|/usr/local/gib/configs/tuner_config_a4.txtpb|/usr/local/gib/configs/tuner_config_a3u.txtpb|g' runtime-env.yaml > runtime-env.yaml.tmp && mv runtime-env.yaml.tmp runtime-env.yaml
 fi
 
 # 2. Port forwarding setup
 # Standard RayCluster name is b200-ray-cluster (from ray-cluster-standard.yaml)
 # We can also get it dynamically
 # [START hypercomputer_gpu_train_ray_verl_std_get_svc]
-SVC_NAME="$(kubectl get svc -l "ray.io/node-type=head" -o jsonpath='{..metadata.name}')"
-echo "Ray head service name: ${SVC_NAME}"
+SVC_NAME="$(kubectl get svc -n "${NAMESPACE:-default}" -l "ray.io/cluster=b200-ray-cluster,ray.io/node-type=head" -o jsonpath='{.items[0].metadata.name}')"
+echo "Ray head service name: ${SVC_NAME:?Ray head service not found; verify the RayCluster is running}"
 # [END hypercomputer_gpu_train_ray_verl_std_get_svc]
 
 if [ -z "${SVC_NAME}" ]; then
@@ -49,17 +50,28 @@ if [ -z "${SVC_NAME}" ]; then
 fi
 
 echo "Waiting for service ${SVC_NAME} to be available..."
-until kubectl get svc "${SVC_NAME}" -n "${NAMESPACE}" &> /dev/null; do
+SVC_DEADLINE=$((SECONDS + 300))
+until kubectl get svc "${SVC_NAME}" -n "${NAMESPACE}" >/dev/null 2>&1; do
+    if [ "${SECONDS}" -ge "${SVC_DEADLINE}" ]; then
+        echo "Error: Timed out waiting for service ${SVC_NAME}." >&2
+        exit 1
+    fi
     echo "Waiting for service ${SVC_NAME}..."
     sleep 5
 done
 
-# Start auto-restarting port forwarding in background
+# Start auto-restarting port forwarding in background (bound to loopback only)
 # [START hypercomputer_gpu_train_ray_verl_std_ray_port_fwd]
-echo "Starting port-forwarding loop to ${SVC_NAME} on port 8265..."
+kubectl wait --for=condition=ready pod -l "ray.io/cluster=b200-ray-cluster,ray.io/node-type=head" -n "${NAMESPACE}" --timeout=300s
+echo "Starting port-forwarding loop to ${SVC_NAME} on 127.0.0.1:8265..."
 run_port_forward() {
+    local child_pid=""
+    trap '[ -n "${child_pid}" ] && kill "${child_pid}" 2>/dev/null || true; exit 0' TERM INT
     while true; do
-        kubectl port-forward --address 0.0.0.0 svc/"${SVC_NAME}" 8265:8265 -n "${NAMESPACE}" >/dev/null 2>&1 || true
+        kubectl port-forward --address 127.0.0.1 svc/"${SVC_NAME}" 8265:8265 -n "${NAMESPACE}" >/dev/null &
+        child_pid=$!
+        wait "${child_pid}" || echo "Warning: port-forward exited; retrying in 1s..." >&2
+        child_pid=""
         sleep 1
     done
 }
@@ -69,12 +81,15 @@ export RAY_ADDRESS="http://localhost:8265"
 sleep 3
 # [END hypercomputer_gpu_train_ray_verl_std_ray_port_fwd]
 
-# Ensure we kill port forwarding on exit
+# Ensure we kill port forwarding on exit without overwriting exit status
 cleanup() {
+    local exit_code=$?
     if [ -n "${PF_PID:-}" ]; then
         echo "Stopping port forwarding (PID: ${PF_PID})..."
-        kill "${PF_PID}" || true
+        kill "${PF_PID}" 2>/dev/null || true
     fi
+    fuser -k 8265/tcp >/dev/null 2>&1 || true
+    exit "${exit_code}"
 }
 trap cleanup EXIT
 
@@ -94,6 +109,8 @@ echo "Port 8265 is open. Port-forwarding is ready."
 # 3. Submit the job
 echo "Submitting Ray job..."
 # [START hypercomputer_gpu_train_ray_verl_std_job_submit]
+RUN_ID="${RUN_ID:-run-$(date +%Y%m%d-%H%M%S)}"
+echo "Checkpoints for this run will be saved to /data/verl/checkpoints/${RUN_ID}"
 SUBMIT_OUT=$(ray job submit \
   --address "http://localhost:8265" \
   --no-wait \
@@ -124,7 +141,7 @@ SUBMIT_OUT=$(ray job submit \
     trainer.save_freq=10 \
     trainer.test_freq=10 \
     trainer.total_training_steps=10 \
-    trainer.default_local_dir=/data/verl/checkpoints \
+    trainer.default_local_dir=/data/verl/checkpoints/${RUN_ID} \
     algorithm.adv_estimator=grpo \
     actor_rollout_ref.rollout.n=8 \
     trainer.total_epochs=1")
@@ -171,6 +188,9 @@ except Exception:
         ray job logs "${JOB_ID}" --address "http://localhost:8265" --follow || true
         sleep 5
     done
+else
+    echo "Error: Failed to extract Job ID from submission output." >&2
+    exit 1
 fi
 
 echo "Job execution completed."

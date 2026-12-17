@@ -16,10 +16,9 @@
 
 # [START hypercomputer_gpu_train_ray_verl_std_env]
 export PROJECT_ID=$(gcloud config get project)
-export PROJECT_NUMBER=$(gcloud projects describe ${PROJECT_ID} --format="value(projectNumber)")
-export CONTROL_PLANE_REGION="YOUR_REGION"
-export NODE_ZONE="YOUR_ZONE"
-export CLUSTER_NAME="YOUR_CLUSTER_NAME"
+export CONTROL_PLANE_REGION="YOUR_REGION" # e.g., europe-north1
+export NODE_ZONE="YOUR_ZONE" # e.g., europe-north1-b
+export CLUSTER_NAME="YOUR_CLUSTER_NAME" # e.g., verl-rl-cluster
 export KSA_NAME="YOUR_KSA_NAME"
 export GS_BUCKET="YOUR_GCS_BUCKET"
 export NAMESPACE="default"
