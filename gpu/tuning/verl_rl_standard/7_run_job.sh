@@ -16,21 +16,6 @@
 
 set -euo pipefail
 
-_aihc_require_env() {
-  local slug="$1"
-  local env_file="${HOME}/.config/aihypercomputer/${slug}.env"
-  if [ "${AIHC_ENV_OK:-}" != "1" ] && [ -f "${env_file}" ]; then
-    # shellcheck disable=SC1090
-    . "${env_file}"
-  fi
-  if [ "${AIHC_ENV_OK:-}" != "1" ]; then
-    printf 'Error: environment not initialized. Run Step 1 (Prepare your environment) first.\n' >&2
-    return 1
-  fi
-}
-
-_aihc_require_env "verl-rl-standard"
-
 # [START hypercomputer_gpu_train_ray_verl_std_create_env]
 # Use Python 3.11 or 3.12 (avoid Python 3.14) for compatibility with ray[default]==2.47.0.
 if [ ! -d "env" ]; then
@@ -47,17 +32,14 @@ pip3 install "ray[default]==2.47.0"
 # Modify runtime-env.yaml based on GPU type if needed
 if [[ "${GPU_TYPE:-}" == *"h200"* ]]; then
     echo "H200 GPU detected. Updating NCCL_TUNER_CONFIG_PATH in runtime-env.yaml..."
-    sed -i 's|/usr/local/gib/configs/tuner_config_a4.txtpb|/usr/local/gib/configs/tuner_config_a3u.txtpb|g' runtime-env.yaml
+    sed 's|/usr/local/gib/configs/tuner_config_a4.txtpb|/usr/local/gib/configs/tuner_config_a3u.txtpb|g' runtime-env.yaml > runtime-env.yaml.tmp && mv runtime-env.yaml.tmp runtime-env.yaml
 fi
 
 # 2. Port forwarding setup
 # Standard RayCluster name is b200-ray-cluster (from ray-cluster-standard.yaml)
 # [START hypercomputer_gpu_train_ray_verl_std_get_svc]
-{ [ "${AIHC_ENV_OK:-}" = "1" ] || . "${HOME}/.config/aihypercomputer/verl-rl-standard.env"; } && \
-  _aihc_require_env "verl-rl-standard" && \
-  SVC_NAME="$(kubectl get svc -n "${NAMESPACE}" -l "ray.io/cluster=b200-ray-cluster,ray.io/node-type=head" -o jsonpath='{.items[0].metadata.name}')" && \
-  { [ -n "${SVC_NAME}" ] || { printf 'Error: Ray head service not found in namespace %s. Verify the RayCluster is running first.\n' "${NAMESPACE}" >&2; false; }; } && \
-  echo "Ray head service name: ${SVC_NAME}"
+SVC_NAME="$(kubectl get svc -n "${NAMESPACE:-default}" -l "ray.io/cluster=b200-ray-cluster,ray.io/node-type=head" -o jsonpath='{.items[0].metadata.name}')"
+echo "Ray head service name: ${SVC_NAME:?Ray head service not found; verify the RayCluster is running}"
 # [END hypercomputer_gpu_train_ray_verl_std_get_svc]
 
 if [ -z "${SVC_NAME}" ]; then

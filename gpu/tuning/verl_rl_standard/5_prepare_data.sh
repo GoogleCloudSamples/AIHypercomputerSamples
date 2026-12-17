@@ -16,21 +16,6 @@
 
 set -euo pipefail
 
-_aihc_require_env() {
-  local slug="$1"
-  local env_file="${HOME}/.config/aihypercomputer/${slug}.env"
-  if [ "${AIHC_ENV_OK:-}" != "1" ] && [ -f "${env_file}" ]; then
-    # shellcheck disable=SC1090
-    . "${env_file}"
-  fi
-  if [ "${AIHC_ENV_OK:-}" != "1" ]; then
-    printf 'Error: environment not initialized. Run Step 1 (Prepare your environment) first.\n' >&2
-    return 1
-  fi
-}
-
-_aihc_require_env "verl-rl-standard"
-
 # Check connection
 if ! kubectl cluster-info >/dev/null 2>&1; then
   echo "Error: Cannot connect to cluster. Run 'gcloud container clusters get-credentials' first." >&2
@@ -44,20 +29,17 @@ kubectl delete job data-prep-job -n "${NAMESPACE}" --ignore-not-found=true
 kubectl wait --for=delete job/data-prep-job -n "${NAMESPACE}" --timeout=60s 2>/dev/null || true
 envsubst '${NAMESPACE} ${KSA_NAME}' < data-prep-job.yaml | kubectl apply -f -
 echo "Waiting for data-prep-job Pod to be created and pull image (this takes ~5 minutes)..."
-_wait_data_prep_pod_created() {
-  local deadline=$((SECONDS + 300))
+(
+  deadline=$((SECONDS + 300))
   until [ -n "$(kubectl get pods -l job-name=data-prep-job -n "${NAMESPACE}" --no-headers 2>/dev/null)" ]; do
     if [ "${SECONDS}" -ge "${deadline}" ]; then
-      echo "Error: Timed out after 300s waiting for data-prep-job Pod to be created." >&2
+      echo "Error: Timed out waiting for data-prep-job Pod." >&2
       kubectl describe job data-prep-job -n "${NAMESPACE}" >&2 || true
-      kubectl get events -n "${NAMESPACE}" --sort-by='.metadata.creationTimestamp' | tail -n 20 >&2 || true
-      return 1
+      exit 1
     fi
     sleep 2
   done
-}
-_wait_data_prep_pod_created && \
-  kubectl wait --for=condition=ready pod -l job-name=data-prep-job -n "${NAMESPACE}" --timeout=600s
+) && kubectl wait --for=condition=ready pod -l job-name=data-prep-job -n "${NAMESPACE}" --timeout=600s
 # [END hypercomputer_gpu_train_ray_verl_std_run_data_prep]
 
 echo "Job submitted. You can monitor it with:"

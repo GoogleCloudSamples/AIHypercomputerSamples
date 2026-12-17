@@ -16,23 +16,8 @@
 
 set -euo pipefail
 
-_aihc_require_env() {
-  local slug="$1"
-  local env_file="${HOME}/.config/aihypercomputer/${slug}.env"
-  if [ "${AIHC_ENV_OK:-}" != "1" ] && [ -f "${env_file}" ]; then
-    # shellcheck disable=SC1090
-    . "${env_file}"
-  fi
-  if [ "${AIHC_ENV_OK:-}" != "1" ]; then
-    printf 'Error: environment not initialized. Run Step 1 (Prepare your environment) first.\n' >&2
-    return 1
-  fi
-}
-
-_aihc_require_env "verl-rl-autopilot"
-
 if [[ "${CONTROL_PLANE_REGION:-}" == "europe-north1" ]]; then
-  sed -i "s/machine-family: c3/machine-family: c2/g" data-prep-job.yaml
+  sed "s/machine-family: c3/machine-family: c2/g" data-prep-job.yaml > data-prep-job.yaml.tmp && mv data-prep-job.yaml.tmp data-prep-job.yaml
 fi
 
 # Apply Data Prep Job (delete existing Job first so reruns are idempotent)

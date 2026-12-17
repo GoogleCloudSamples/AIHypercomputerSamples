@@ -16,61 +16,26 @@
 
 set -euo pipefail
 
-_aihc_require_env() {
-  local slug="$1"
-  local env_file="${HOME}/.config/aihypercomputer/${slug}.env"
-  if [ "${AIHC_ENV_OK:-}" != "1" ] && [ -f "${env_file}" ]; then
-    # shellcheck disable=SC1090
-    . "${env_file}"
-  fi
-  if [ "${AIHC_ENV_OK:-}" != "1" ]; then
-    printf 'Error: environment not initialized. Run Step 1 (Prepare your environment) first.\n' >&2
-    return 1
-  fi
-}
-
-# Preflight verification: confirm reservation exists in NODE_ZONE and HF_TOKEN is valid
+# Preflight verification: confirm HF_TOKEN is valid and reservation exists in NODE_ZONE
 # [START hypercomputer_gpu_train_ray_verl_std_preflight]
-_verl_std_preflight() {
-  if [ -z "${HF_TOKEN:-}" ] || [[ "${HF_TOKEN}" == YOUR_* ]]; then
-    echo "Error: HF_TOKEN is empty or unreplaced. Export HF_TOKEN before continuing." >&2
-    return 1
-  fi
-  if ! curl -fsS --retry 2 --connect-timeout 10 --max-time 20 \
-    -H "Authorization: Bearer ${HF_TOKEN}" \
-    https://huggingface.co/api/whoami-v2 >/dev/null; then
-    echo "Error: HF_TOKEN authentication failed against Hugging Face (whoami-v2)." >&2
-    return 1
-  fi
-  if [ -n "${RESERVATION:-}" ] && [[ "${RESERVATION}" != YOUR_* ]]; then
-    local res_project="${PROJECT_ID}"
-    local res_name="${RESERVATION%%/*}"
+(
+  set -e
+  curl -fsS --retry 2 --connect-timeout 10 --max-time 20 \
+    -H "Authorization: Bearer ${HF_TOKEN:?Set HF_TOKEN first}" \
+    https://huggingface.co/api/whoami-v2 >/dev/null
+  if [ -n "${RESERVATION:-}" ]; then
+    res_project="${PROJECT_ID:?Set PROJECT_ID first}"
+    res_name="${RESERVATION%%/*}"
     if [[ "${RESERVATION}" == projects/*/reservations/* ]]; then
       res_project="$(printf '%s' "${RESERVATION}" | cut -d/ -f2)"
       res_name="$(printf '%s' "${RESERVATION}" | cut -d/ -f4)"
     fi
-    local _res_err=""
-    if ! _res_err="$(gcloud compute reservations describe "${res_name}" \
-      --zone="${NODE_ZONE}" \
-      --project="${res_project}" 2>&1 >/dev/null)"; then
-      case "${_res_err}" in
-        *403*|*PERMISSION_DENIED*|*permission*)
-          echo "Error: Missing permission to inspect reservation '${res_name}' in zone '${NODE_ZONE}' (project '${res_project}'). Grant roles/compute.viewer (compute.reservations.get)." >&2
-          ;;
-        *)
-          echo "Error: Reservation '${res_name}' not found in zone '${NODE_ZONE}' (project '${res_project}')." >&2
-          echo "Run 'gcloud compute reservations list --project=${res_project}' to verify the reservation name and zone." >&2
-          ;;
-      esac
-      echo "${_res_err}" >&2
-      return 1
-    fi
+    gcloud compute reservations describe "${res_name}" \
+      --zone="${NODE_ZONE:?Set NODE_ZONE first}" \
+      --project="${res_project}" >/dev/null
   fi
-  echo "Preflight checks passed (Hugging Face token and reservation verified)."
-}
-{ [ "${AIHC_ENV_OK:-}" = "1" ] || . "${HOME}/.config/aihypercomputer/verl-rl-standard.env"; } && \
-  _aihc_require_env "verl-rl-standard" && \
-  _verl_std_preflight
+  echo "Preflight checks passed."
+)
 # [END hypercomputer_gpu_train_ray_verl_std_preflight]
 
 # Create a VPC network for the gVNIC interface:
@@ -122,9 +87,8 @@ fi
 
 echo "Creating RDMA subnets..."
 # [START hypercomputer_gpu_train_ray_verl_std_create_rdma_subs]
-_create_rdma_subnets() {
-  local pids=()
-  local n pid failed=0
+(
+  pids=()
   for n in $(seq 0 7); do
     if ! gcloud compute networks subnets describe "${RDMA_NETWORK_PREFIX}-sub-${n}" --region="${CONTROL_PLANE_REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
       gcloud compute networks subnets create "${RDMA_NETWORK_PREFIX}-sub-${n}" \
@@ -137,17 +101,12 @@ _create_rdma_subnets() {
       echo "Subnet ${RDMA_NETWORK_PREFIX}-sub-${n} already exists."
     fi
   done
+  failed=0
   for pid in ${pids[@]+"${pids[@]}"}; do
-    if ! wait "${pid}"; then
-      failed=1
-    fi
+    wait "${pid}" || failed=1
   done
-  if [ "${failed}" -ne 0 ]; then
-    echo "Error: One or more RDMA subnets failed to create." >&2
-    return 1
-  fi
-}
-_create_rdma_subnets
+  [ "${failed}" -eq 0 ]
+)
 # [END hypercomputer_gpu_train_ray_verl_std_create_rdma_subs]
 
 echo "GVNIC Network setup complete: ${GVNIC_NETWORK_PREFIX}-net"

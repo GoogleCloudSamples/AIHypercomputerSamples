@@ -16,21 +16,6 @@
 
 set -euo pipefail
 
-_aihc_require_env() {
-  local slug="$1"
-  local env_file="${HOME}/.config/aihypercomputer/${slug}.env"
-  if [ "${AIHC_ENV_OK:-}" != "1" ] && [ -f "${env_file}" ]; then
-    # shellcheck disable=SC1090
-    . "${env_file}"
-  fi
-  if [ "${AIHC_ENV_OK:-}" != "1" ]; then
-    printf 'Error: environment not initialized. Run Step 1 (Prepare your environment) first.\n' >&2
-    return 1
-  fi
-}
-
-_aihc_require_env "verl-rl-standard"
-
 # Create GKE Standard Cluster
 if ! gcloud container clusters describe "${CLUSTER_NAME}" --location="${CONTROL_PLANE_REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
   if [ -z "${CPU_MACHINE_TYPE:-}" ] || [[ "${CPU_MACHINE_TYPE}" == YOUR_* ]]; then
@@ -63,11 +48,9 @@ fi
 # Get credentials
 echo "Getting credentials for cluster ${CLUSTER_NAME}..."
 # [START hypercomputer_gpu_train_ray_verl_std_get_creds]
-{ [ "${AIHC_ENV_OK:-}" = "1" ] || . "${HOME}/.config/aihypercomputer/verl-rl-standard.env"; } && \
-  _aihc_require_env "verl-rl-standard" && \
-  gcloud container clusters get-credentials "${CLUSTER_NAME}" \
-    --location="${CONTROL_PLANE_REGION}" \
-    --project="${PROJECT_ID}"
+gcloud container clusters get-credentials "${CLUSTER_NAME:?Set CLUSTER_NAME first}" \
+  --location="${CONTROL_PLANE_REGION:?Set CONTROL_PLANE_REGION first}" \
+  --project="${PROJECT_ID:?Set PROJECT_ID first}"
 # [END hypercomputer_gpu_train_ray_verl_std_get_creds]
 
 # Create GPU Node Pool

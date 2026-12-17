@@ -25,45 +25,31 @@ cd AIHypercomputerSamples/gpu/tuning/verl_rl_standard
 # [END hypercomputer_gpu_train_ray_chdir_std]
 
 # [START hypercomputer_gpu_train_ray_watch_pods]
-{ [ "${AIHC_ENV_OK:-}" = "1" ] || . "${HOME}/.config/aihypercomputer/verl-rl-autopilot.env"; } && \
-  _aihc_require_env "verl-rl-autopilot" && \
-  watch kubectl get pods -n "${NAMESPACE}"
+watch kubectl get pods -n "${NAMESPACE:-default}"
 # [END hypercomputer_gpu_train_ray_watch_pods]
 
 # [START hypercomputer_gpu_train_ray_logs_data_prep]
-{ [ "${AIHC_ENV_OK:-}" = "1" ] || . "${HOME}/.config/aihypercomputer/verl-rl-autopilot.env"; } && \
-  _aihc_require_env "verl-rl-autopilot" && \
-  kubectl logs -n "${NAMESPACE}" -l job-name=data-prep-job -f
+kubectl logs -n "${NAMESPACE:-default}" -l job-name=data-prep-job -f
 # [END hypercomputer_gpu_train_ray_logs_data_prep]
 
 # [START hypercomputer_gpu_train_ray_std_logs_data_prep]
-{ [ "${AIHC_ENV_OK:-}" = "1" ] || . "${HOME}/.config/aihypercomputer/verl-rl-standard.env"; } && \
-  _aihc_require_env "verl-rl-standard" && \
-  kubectl logs -n "${NAMESPACE}" -l job-name=data-prep-job -f
+kubectl logs -n "${NAMESPACE:-default}" -l job-name=data-prep-job -f
 # [END hypercomputer_gpu_train_ray_std_logs_data_prep]
 
 # [START hypercomputer_gpu_train_ray_verl_auto_job_logs]
-{ [ "${AIHC_ENV_OK:-}" = "1" ] || . "${HOME}/.config/aihypercomputer/verl-rl-autopilot.env"; } && \
-  _aihc_require_env "verl-rl-autopilot" && \
-  ray job logs "${JOB_ID:?Set JOB_ID from the ray job submit output}" --address "http://localhost:8265" --follow
+ray job logs "${JOB_ID:?Set JOB_ID from the ray job submit output}" --address "http://localhost:8265" --follow
 # [END hypercomputer_gpu_train_ray_verl_auto_job_logs]
 
 # [START hypercomputer_gpu_train_ray_verl_std_job_logs]
-{ [ "${AIHC_ENV_OK:-}" = "1" ] || . "${HOME}/.config/aihypercomputer/verl-rl-standard.env"; } && \
-  _aihc_require_env "verl-rl-standard" && \
-  ray job logs "${JOB_ID:?Set JOB_ID from the ray job submit output}" --address "http://localhost:8265" --follow
+ray job logs "${JOB_ID:?Set JOB_ID from the ray job submit output}" --address "http://localhost:8265" --follow
 # [END hypercomputer_gpu_train_ray_verl_std_job_logs]
 
 # [START hypercomputer_gpu_train_ray_verl_auto_verify_checkpoints]
-{ [ "${AIHC_ENV_OK:-}" = "1" ] || . "${HOME}/.config/aihypercomputer/verl-rl-autopilot.env"; } && \
-  _aihc_require_env "verl-rl-autopilot" && \
-  gcloud storage ls -r "gs://${GS_BUCKET}/verl/checkpoints/"
+gcloud storage ls -r "gs://${GS_BUCKET:?Set GS_BUCKET first}/verl/checkpoints/"
 # [END hypercomputer_gpu_train_ray_verl_auto_verify_checkpoints]
 
 # [START hypercomputer_gpu_train_ray_verl_std_verify_checkpoints]
-{ [ "${AIHC_ENV_OK:-}" = "1" ] || . "${HOME}/.config/aihypercomputer/verl-rl-standard.env"; } && \
-  _aihc_require_env "verl-rl-standard" && \
-  gcloud storage ls -r "gs://${GS_BUCKET}/verl/checkpoints/"
+gcloud storage ls -r "gs://${GS_BUCKET:?Set GS_BUCKET first}/verl/checkpoints/"
 # [END hypercomputer_gpu_train_ray_verl_std_verify_checkpoints]
 
 # [START hypercomputer_gpu_train_ray_verl_auto_kill_port_forward]

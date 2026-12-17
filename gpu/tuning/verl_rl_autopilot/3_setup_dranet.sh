@@ -16,21 +16,6 @@
 
 set -euo pipefail
 
-_aihc_require_env() {
-  local slug="$1"
-  local env_file="${HOME}/.config/aihypercomputer/${slug}.env"
-  if [ "${AIHC_ENV_OK:-}" != "1" ] && [ -f "${env_file}" ]; then
-    # shellcheck disable=SC1090
-    . "${env_file}"
-  fi
-  if [ "${AIHC_ENV_OK:-}" != "1" ]; then
-    printf 'Error: environment not initialized. Run Step 1 (Prepare your environment) first.\n' >&2
-    return 1
-  fi
-}
-
-_aihc_require_env "verl-rl-autopilot"
-
 # Generate ComputeClass YAML
 # [START hypercomputer_gpu_train_ray_verl_auto_create_computeclass]
 echo "Generating computeclass-dranet.yaml..."

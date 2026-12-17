@@ -16,21 +16,6 @@
 
 set -euo pipefail
 
-_aihc_require_env() {
-  local slug="$1"
-  local env_file="${HOME}/.config/aihypercomputer/${slug}.env"
-  if [ "${AIHC_ENV_OK:-}" != "1" ] && [ -f "${env_file}" ]; then
-    # shellcheck disable=SC1090
-    . "${env_file}"
-  fi
-  if [ "${AIHC_ENV_OK:-}" != "1" ]; then
-    printf 'Error: environment not initialized. Run Step 1 (Prepare your environment) first.\n' >&2
-    return 1
-  fi
-}
-
-_aihc_require_env "verl-rl-standard"
-
 echo "Deploying RayCluster..."
 
 # [START hypercomputer_gpu_train_ray_verl_std_deploy_ray]
@@ -43,20 +28,17 @@ else
 fi
 envsubst '${KSA_NAME} ${GPU_TYPE} ${WORKER_CPU} ${WORKER_MEMORY}' < "ray-cluster-standard.yaml" | kubectl apply -n "${NAMESPACE}" -f -
 echo "Waiting for Ray head and GPU worker Pods to pull images and become Ready (this takes ~2–5 minutes)..."
-_wait_ray_pods_created() {
-  local deadline=$((SECONDS + 300))
+(
+  deadline=$((SECONDS + 300))
   until [ -n "$(kubectl get pods -l ray.io/cluster=b200-ray-cluster -n "${NAMESPACE}" --no-headers 2>/dev/null)" ]; do
     if [ "${SECONDS}" -ge "${deadline}" ]; then
-      echo "Error: Timed out after 300s waiting for RayCluster Pods to be created." >&2
+      echo "Error: Timed out waiting for RayCluster Pods." >&2
       kubectl describe raycluster b200-ray-cluster -n "${NAMESPACE}" >&2 || true
-      kubectl get events -n "${NAMESPACE}" --sort-by='.metadata.creationTimestamp' | tail -n 20 >&2 || true
-      return 1
+      exit 1
     fi
     sleep 2
   done
-}
-_wait_ray_pods_created && \
-  kubectl wait --for=condition=ready pod -l ray.io/cluster=b200-ray-cluster -n "${NAMESPACE}" --timeout=1200s
+) && kubectl wait --for=condition=ready pod -l ray.io/cluster=b200-ray-cluster -n "${NAMESPACE}" --timeout=1200s
 # [END hypercomputer_gpu_train_ray_verl_std_deploy_ray]
 
 echo "Workload deployment initiated."

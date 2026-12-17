@@ -19,23 +19,13 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 cd "${SCRIPT_DIR}"
 
-# Reload persisted non-secret environment only when required variables are not already exported
-# (never load the repo's placeholder 0_env.sh template, which overwrites exported variables).
-ENV_FILE="${HOME}/.config/aihypercomputer/verl-rl-autopilot.env"
-if [ -z "${CLUSTER_NAME:-}" ] || [ -z "${CONTROL_PLANE_REGION:-}" ] || [ -z "${PROJECT_ID:-}" ]; then
-    if [ -f "${ENV_FILE}" ]; then
-        # shellcheck disable=SC1090
-        . "${ENV_FILE}"
-    fi
-fi
-
-export PROJECT_ID="${PROJECT_ID:-$(gcloud config get project 2>/dev/null || true)}"
+export PROJECT_ID="${PROJECT_ID:-$(gcloud config get project)}"
 
 for _var in PROJECT_ID CLUSTER_NAME CONTROL_PLANE_REGION; do
     _val="$(printenv "${_var}" 2>/dev/null || true)"
     case "${_val}" in
         ""|YOUR_*)
-            echo "Error: ${_var} is empty or still uses an unreplaced placeholder. Run Step 1 first." >&2
+            echo "Error: ${_var} is empty or still uses a placeholder; export your environment variables (Step 1) first." >&2
             exit 1
             ;;
     esac

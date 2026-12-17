@@ -17,21 +17,6 @@
 set -euo pipefail
 set -x
 
-_aihc_require_env() {
-  local slug="$1"
-  local env_file="${HOME}/.config/aihypercomputer/${slug}.env"
-  if [ "${AIHC_ENV_OK:-}" != "1" ] && [ -f "${env_file}" ]; then
-    # shellcheck disable=SC1090
-    . "${env_file}"
-  fi
-  if [ "${AIHC_ENV_OK:-}" != "1" ]; then
-    printf 'Error: environment not initialized. Run Step 1 (Prepare your environment) first.\n' >&2
-    return 1
-  fi
-}
-
-_aihc_require_env "verl-rl-autopilot"
-
 echo "Applying Ray Cluster..."
 # [START hypercomputer_gpu_train_ray_verl_auto_deploy_ray]
 envsubst '${KSA_NAME}' < "ray-cluster-auto-dranet.yaml" | kubectl apply -n "${NAMESPACE}" -f -
