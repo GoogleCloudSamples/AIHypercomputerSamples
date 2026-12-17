@@ -71,7 +71,9 @@ delete_gcloud_resource() {
         fi
         delete_output=""
         if delete_output=$(command gcloud "$@" 2>&1); then
-            [[ -n "${delete_output}" ]] && echo "${delete_output}"
+            if [[ -n "${delete_output}" ]]; then
+                echo "${delete_output}"
+            fi
             echo "Deleted ${resource_label}."
             return 0
         fi
