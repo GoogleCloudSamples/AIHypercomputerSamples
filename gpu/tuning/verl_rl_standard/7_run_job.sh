@@ -90,7 +90,7 @@ echo "Port 8265 is open. Port-forwarding is ready."
 # 3. Submit the job
 echo "Submitting Ray job..."
 # [START hypercomputer_gpu_train_ray_verl_std_job_submit]
-RUN_ID="${RUN_ID:-run-$(date +%Y%m%d-%H%M%S)}"
+RUN_ID="run-$(date +%Y%m%d-%H%M%S)"
 echo "Checkpoints for this run will be saved to /data/verl/checkpoints/${RUN_ID}"
 SUBMIT_OUT=$(ray job submit \
   --address "http://localhost:8265" \

@@ -33,7 +33,7 @@ if ! gcloud container clusters describe ${CLUSTER_NAME} --location=${CONTROL_PLA
       --enable-ip-alias \
       --enable-multi-networking \
       --addons=RayOperator,GcsFuseCsiDriver \
-      --machine-type=${CPU_MACHINE_TYPE} \
+      --machine-type="${CPU_MACHINE_TYPE:-n2-standard-16}" \
       --num-nodes=1 \
       --min-nodes=1 \
       --max-nodes=5 \
