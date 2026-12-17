@@ -33,13 +33,14 @@ _aihc_require_env "verl-rl-standard"
 
 # Create GKE Standard Cluster
 if ! gcloud container clusters describe "${CLUSTER_NAME}" --location="${CONTROL_PLANE_REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
-  echo "Creating GKE Standard cluster ${CLUSTER_NAME}..."
-
   if [ -z "${CPU_MACHINE_TYPE:-}" ] || [[ "${CPU_MACHINE_TYPE}" == YOUR_* ]]; then
     CPU_MACHINE_TYPE="n2-standard-16"
   fi
 
   # [START hypercomputer_gpu_train_ray_verl_std_create_cluster]
+  echo "Creating GKE Standard cluster ${CLUSTER_NAME} (this typically takes 5-10 minutes)..."
+  # To check progress from another terminal:
+  # gcloud container operations list --filter="targetLink~/${CLUSTER_NAME}" --location="${CONTROL_PLANE_REGION}" --project="${PROJECT_ID}"
   gcloud container clusters create "${CLUSTER_NAME}" \
       --location="${CONTROL_PLANE_REGION}" \
       --node-locations="${NODE_ZONE}" \
