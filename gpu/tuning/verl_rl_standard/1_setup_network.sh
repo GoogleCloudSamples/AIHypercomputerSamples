@@ -62,12 +62,12 @@ echo "Creating RDMA subnets..."
 # [START hypercomputer_gpu_train_ray_verl_std_create_rdma_subs]
 PIDS=()
 for N in $(seq 0 7); do
-  if ! gcloud compute networks subnets describe "${RDMA_NETWORK_PREFIX}-sub-$N" --region="${CONTROL_PLANE_REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
-    gcloud compute networks subnets create "${RDMA_NETWORK_PREFIX}-sub-$N" \
-      --network="${RDMA_NETWORK_PREFIX}-net" \
-      --region="${CONTROL_PLANE_REGION}" \
-      --range="192.168.$((N+1)).0/24" \
-      --project="${PROJECT_ID}" &
+  if ! gcloud compute networks subnets describe ${RDMA_NETWORK_PREFIX}-sub-$N --region=${CONTROL_PLANE_REGION} --project=${PROJECT_ID} >/dev/null 2>&1; then
+    gcloud compute networks subnets create ${RDMA_NETWORK_PREFIX}-sub-$N \
+      --network=${RDMA_NETWORK_PREFIX}-net \
+      --region=${CONTROL_PLANE_REGION} \
+      --range=192.168.$((N+1)).0/24 \
+      --project=${PROJECT_ID} &
     PIDS+=($!)
   else
     echo "Subnet ${RDMA_NETWORK_PREFIX}-sub-$N already exists."

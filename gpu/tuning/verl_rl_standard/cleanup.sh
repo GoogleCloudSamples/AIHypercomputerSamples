@@ -15,7 +15,6 @@
 # limitations under the License.
 
 set -uo pipefail
-ERR=0
 
 echo "=== Starting Cleanup ==="
 
@@ -40,7 +39,6 @@ if [ -f "gcsfuse-storage.yaml" ]; then
     kubectl delete job data-prep-job -n "${NAMESPACE:-default}" --ignore-not-found=true
     envsubst '${GS_BUCKET}' < "gcsfuse-storage.yaml" | kubectl delete -n "${NAMESPACE:-default}" --timeout=30s -f - --ignore-not-found=true
     # [END hypercomputer_gpu_train_ray_verl_std_delete_gcsfuse]
-    [ $? -eq 0 ] || ERR=1
   fi
 fi
 
@@ -61,61 +59,39 @@ if gcloud storage buckets describe "gs://${GS_BUCKET}" --project="${PROJECT_ID}"
     gcloud storage rm -r "gs://${GS_BUCKET}" --project="${PROJECT_ID}" --quiet
   }
   # [END hypercomputer_gpu_train_ray_verl_std_delete_bucket]
-  [ $? -eq 0 ] || ERR=1
 fi
 
-# 5. Delete GKE Cluster and Wait for This Cluster's Managed Instance Groups to vanish
+# 5. Delete GKE Cluster and Wait for Managed Instance Groups to vanish
 echo "Deleting GKE Cluster ${CLUSTER_NAME}..."
-CLUSTER_MIG_ENTRIES=""
 if gcloud container clusters describe ${CLUSTER_NAME} --location=${CONTROL_PLANE_REGION} --project=${PROJECT_ID} >/dev/null 2>&1; then
-  CLUSTER_MIG_ENTRIES="$(gcloud container clusters describe "${CLUSTER_NAME}" \
-    --location="${CONTROL_PLANE_REGION}" --project="${PROJECT_ID}" \
-    --flatten="nodePools[].instanceGroupUrls[]" \
-    --format="value(nodePools.instanceGroupUrls)" 2>/dev/null \
-    | sed -n 's|.*/zones/\([^/]*\)/instanceGroupManagers/\([^/]*\).*|\1 \2|p' || true)"
-
   for op in $(gcloud container operations list --location=${CONTROL_PLANE_REGION} --project=${PROJECT_ID} --filter="status=RUNNING AND targetLink~clusters/${CLUSTER_NAME}(/|$)" --format="value(name)" 2>/dev/null); do
     echo "Waiting for active GKE operation ${op} to finish before deleting cluster..."
     gcloud container operations wait "${op}" --location=${CONTROL_PLANE_REGION} --project=${PROJECT_ID} || true
   done
   # [START hypercomputer_gpu_train_ray_verl_std_delete_cluster]
-  gcloud container clusters delete "${CLUSTER_NAME:?Set CLUSTER_NAME first}" \
-    --location="${CONTROL_PLANE_REGION:?Set CONTROL_PLANE_REGION first}" \
-    --project="${PROJECT_ID:?Set PROJECT_ID first}" --quiet
+  gcloud container clusters delete "${CLUSTER_NAME:?Set CLUSTER_NAME first}" --location="${CONTROL_PLANE_REGION:?Set CONTROL_PLANE_REGION first}" --project="${PROJECT_ID:?Set PROJECT_ID first}" --quiet
   # [END hypercomputer_gpu_train_ray_verl_std_delete_cluster]
-  [ $? -eq 0 ] || ERR=1
 fi
 
-# Bounded cleanup/wait for any orphaned Managed Instance Groups owned by this cluster
-if [ -n "${CLUSTER_MIG_ENTRIES}" ]; then
-  echo "Checking for remaining GKE Instance Groups owned by ${CLUSTER_NAME}..."
-  while read -r mig_zone mig_name; do
-    [ -z "${mig_name}" ] && continue
-    if gcloud compute instance-groups managed describe "${mig_name}" --zone="${mig_zone}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
-      echo "Force deleting orphaned instance group: ${mig_name} in zone ${mig_zone}"
-      gcloud compute instance-groups managed delete "${mig_name}" --zone="${mig_zone}" --project="${PROJECT_ID}" --quiet || true
-    fi
-  done <<< "${CLUSTER_MIG_ENTRIES}"
+# Emergency fallback: Delete orphaned GKE Instance Groups if cluster delete missed any
+echo "Checking for remaining GKE Instance Groups..."
+for mig in $(gcloud compute instance-groups managed list --project=${PROJECT_ID} --filter="name ~ ${CLUSTER_NAME}" --format="value(name)" 2>/dev/null); do
+  zone=$(gcloud compute instance-groups managed list --project=${PROJECT_ID} --filter="name=${mig}" --format="value(zone.basename())" 2>/dev/null)
+  echo "Force deleting orphaned instance group: ${mig} in zone ${zone}"
+  gcloud compute instance-groups managed delete ${mig} --zone=${zone} --project=${PROJECT_ID} --quiet || true
+done
 
-  MIG_WAIT_DEADLINE=$((SECONDS + 600))
-  while true; do
-    REMAINING=0
-    while read -r mig_zone mig_name; do
-      [ -z "${mig_name}" ] && continue
-      if gcloud compute instance-groups managed describe "${mig_name}" --zone="${mig_zone}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
-        REMAINING=1
-        break
-      fi
-    done <<< "${CLUSTER_MIG_ENTRIES}"
-    [ "${REMAINING}" -eq 0 ] && break
-    if [ "${SECONDS}" -ge "${MIG_WAIT_DEADLINE}" ]; then
-      echo "Warning: Timed out after 600s waiting for Managed Instance Groups to terminate." >&2
-      break
-    fi
-    echo "Instance groups still terminating in GCP, waiting 10s..."
-    sleep 10
-  done
-fi
+# Wait for all Instance Groups associated with the cluster/test to fully terminate (bounded to 600s)
+echo "Waiting for Managed Instance Groups to fully terminate..."
+MIG_WAIT_DEADLINE=$((SECONDS + 600))
+while [ -n "$(gcloud compute instance-groups managed list --project=${PROJECT_ID} --filter="name ~ ${CLUSTER_NAME}" --format="value(name)" 2>/dev/null)" ]; do
+  if [ "${SECONDS}" -ge "${MIG_WAIT_DEADLINE}" ]; then
+    echo "Warning: Timed out after 600s waiting for Managed Instance Groups to terminate." >&2
+    break
+  fi
+  echo "Instance groups still terminating in GCP, waiting 10s..."
+  sleep 10
+done
 
 # 6. Delete VPC Networks and Subnets
 echo "Deleting VPC Networks and Subnets..."
@@ -126,9 +102,9 @@ echo "Deleting VPC Networks and Subnets..."
 delete_network_firewalls() {
   local NET_NAME=$1
   echo "Deleting all firewall rules associated with network ${NET_NAME}..."
-  for rule in $(gcloud compute firewall-rules list --filter="network~/${NET_NAME}$" --format="value(name)" --project="${PROJECT_ID}"); do
+  for rule in $(gcloud compute firewall-rules list --filter="network~/${NET_NAME}$" --format="value(name)" --project=${PROJECT_ID}); do
     echo "Deleting firewall rule ${rule}..."
-    gcloud compute firewall-rules delete "${rule}" --project="${PROJECT_ID}" --quiet
+    gcloud compute firewall-rules delete ${rule} --project=${PROJECT_ID} --quiet
   done
 }
 
@@ -154,11 +130,11 @@ fi
 # Function to delete VPC Network with retry and firewall re-purge
 delete_vpc_network_with_retry() {
   local NET_NAME=$1
-  if gcloud compute networks describe "${NET_NAME}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+  if gcloud compute networks describe ${NET_NAME} --project=${PROJECT_ID} >/dev/null 2>&1; then
     echo "Deleting network ${NET_NAME}..."
     for attempt in {1..6}; do
       delete_network_firewalls "${NET_NAME}"
-      if gcloud compute networks delete "${NET_NAME}" --project="${PROJECT_ID}" --quiet; then
+      if gcloud compute networks delete ${NET_NAME} --project=${PROJECT_ID} --quiet; then
         echo "Successfully deleted network ${NET_NAME}"
         return 0
       fi
@@ -170,12 +146,8 @@ delete_vpc_network_with_retry() {
 }
 
 # Delete Networks safely with retry
-DELETE_NET_RC=0
-delete_vpc_network_with_retry "${RDMA_NETWORK_PREFIX}-net" || DELETE_NET_RC=1
-delete_vpc_network_with_retry "${GVNIC_NETWORK_PREFIX}-net" || DELETE_NET_RC=1
-[ "${DELETE_NET_RC}" -eq 0 ]
+delete_vpc_network_with_retry "${RDMA_NETWORK_PREFIX}-net"
+delete_vpc_network_with_retry "${GVNIC_NETWORK_PREFIX}-net"
 # [END hypercomputer_gpu_train_ray_verl_std_delete_networks]
-[ $? -eq 0 ] || ERR=1
 
 echo "=== Cleanup Complete ==="
-exit "${ERR}"

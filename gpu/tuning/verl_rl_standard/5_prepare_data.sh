@@ -26,7 +26,6 @@ fi
 echo "Applying Data Prep Job..."
 # [START hypercomputer_gpu_train_ray_verl_std_run_data_prep]
 kubectl delete job data-prep-job -n "${NAMESPACE}" --ignore-not-found=true
-kubectl wait --for=delete job/data-prep-job -n "${NAMESPACE}" --timeout=60s 2>/dev/null || true
 envsubst '${NAMESPACE} ${KSA_NAME}' < data-prep-job.yaml | kubectl apply -f -
 echo "Waiting for data-prep-job Pod to be created and pull image (this takes ~5 minutes)..."
 for _ in $(seq 1 150); do

@@ -42,7 +42,7 @@ MAX_RETRIES=60
 RETRY_COUNT=0
 
 # An implementation of a loop that waits until at least one worker pod appears in the K8s API
-until kubectl get pods -n ${NAMESPACE} -l "ray.io/cluster=b200-ray-cluster,ray.io/node-type=worker" 2>/dev/null | grep -qE "b200|ray|Running|Pending"; do
+until kubectl get pods -n ${NAMESPACE} -l ray.io/node-type=worker 2>/dev/null | grep -qE "b200|ray|Running|Pending"; do
   RETRY_COUNT=$((RETRY_COUNT+1))
   if [ $RETRY_COUNT -ge $MAX_RETRIES ]; then
     echo "ERROR: Timeout waiting for Ray GPU worker pods to be created by Operator."
@@ -54,7 +54,7 @@ until kubectl get pods -n ${NAMESPACE} -l "ray.io/cluster=b200-ray-cluster,ray.i
 done
 
 WORKER_TIMEOUT="${WORKER_TIMEOUT:-1200s}"
-WORKER_LABELS="ray.io/cluster=b200-ray-cluster,ray.io/node-type=worker"
+WORKER_LABELS="ray.io/node-type=worker"
 echo "Ray GPU worker pods detected! Waiting up to ${WORKER_TIMEOUT} for Ready status..."
 if ! kubectl wait --for=condition=ready pod \
   -l "${WORKER_LABELS}" \

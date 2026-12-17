@@ -16,7 +16,6 @@
 
 set -euo pipefail
 
-# Use Python 3.11 or 3.12 (avoid Python 3.14) for compatibility with ray[default]==2.47.0.
 # [START hypercomputer_gpu_train_ray_verl_std_create_env]
 if [ ! -d "env" ]; then
   echo "Creating local virtual environment for Ray client..."
@@ -32,7 +31,7 @@ pip3 install "ray[default]==2.47.0"
 # Modify runtime-env.yaml based on GPU type if needed
 if [[ "${GPU_TYPE:-}" == *"h200"* ]]; then
     echo "H200 GPU detected. Updating NCCL_TUNER_CONFIG_PATH in runtime-env.yaml..."
-    sed 's|/usr/local/gib/configs/tuner_config_a4.txtpb|/usr/local/gib/configs/tuner_config_a3u.txtpb|g' runtime-env.yaml > runtime-env.yaml.tmp && mv runtime-env.yaml.tmp runtime-env.yaml
+    sed -i 's|/usr/local/gib/configs/tuner_config_a4.txtpb|/usr/local/gib/configs/tuner_config_a3u.txtpb|g' runtime-env.yaml
 fi
 
 # 2. Port forwarding setup
@@ -51,7 +50,6 @@ done
 
 # Start auto-restarting port forwarding in background (bound to loopback only)
 # [START hypercomputer_gpu_train_ray_verl_std_ray_port_fwd]
-kubectl wait --for=condition=ready pod -l "ray.io/cluster=b200-ray-cluster,ray.io/node-type=head" -n "${NAMESPACE}" --timeout=300s
 echo "Starting port-forwarding loop to ${SVC_NAME} on 127.0.0.1:8265..."
 run_port_forward() {
     while true; do
