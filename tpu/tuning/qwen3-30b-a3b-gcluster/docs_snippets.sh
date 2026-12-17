@@ -385,16 +385,18 @@ EOF
     _cleanup_err=1
   fi
 
-  # Delete any dangling Cluster Toolkit service accounts left after destroy
+  # Delete any dangling Cluster Toolkit service accounts left after destroy.
+  # Use list instead of describe because IAM returns PERMISSION_DENIED
+  # ("or it may not exist") rather than 404 for already-deleted accounts.
   for _sa in "${CLUSTER_NAME}-gke-wl-sa" "${CLUSTER_NAME}-gke-np-sa"; do
     _sa_email="${_sa}@${PROJECT:?}.iam.gserviceaccount.com"
-    if _desc_err="$(gcloud iam service-accounts describe "${_sa_email}" --project="${PROJECT:?}" 2>&1 >/dev/null)"; then
-      gcloud iam service-accounts delete "${_sa_email}" --project="${PROJECT:?}" --quiet || _cleanup_err=1
+    if _sa_out="$(gcloud iam service-accounts list --project="${PROJECT:?}" --filter="email=${_sa_email}" --format="value(email)" 2>&1)"; then
+      if printf '%s\n' "${_sa_out}" | grep -Fxq "${_sa_email}"; then
+        gcloud iam service-accounts delete "${_sa_email}" --project="${PROJECT:?}" --quiet || _cleanup_err=1
+      fi
     else
-      case "${_desc_err}" in
-        *404*|*NOT_FOUND*|*"not found"*|*"Not found"*|*"does not exist"*) ;;
-        *) printf 'Error checking service account %s:\n%s\n' "${_sa_email}" "${_desc_err}" >&2; _cleanup_err=1 ;;
-      esac
+      printf 'Error listing service account %s:\n%s\n' "${_sa_email}" "${_sa_out}" >&2
+      _cleanup_err=1
     fi
   done
 
