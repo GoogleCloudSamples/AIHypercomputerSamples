@@ -33,12 +33,12 @@ gcloud compute instances delete "${TPU_NAME}" --zone="${ZONE}" --project="${PROJ
         INSTANCE_DELETED=true
         break
     fi
-    echo "${DELETE_OUTPUT}" >&2
     if grep -qiE 'not[_ ]?found|code=404|does not exist' <<< "${DELETE_OUTPUT}"; then
         echo "TPU instance '${TPU_NAME}' already deleted or not found."
         INSTANCE_DELETED=true
         break
     fi
+    echo "${DELETE_OUTPUT}" >&2
     echo "  Failed to delete TPU instance '${TPU_NAME}' (attempt ${delete_attempt}/5)." >&2
     if [[ "${delete_attempt}" -lt 5 ]]; then
         echo "  Retrying in 30s..." >&2
