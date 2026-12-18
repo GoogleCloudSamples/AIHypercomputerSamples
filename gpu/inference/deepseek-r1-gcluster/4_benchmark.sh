@@ -74,8 +74,8 @@ wait_for_benchmark() {
 }
 
 echo "Running the 8k/1k benchmark (~15 minutes)..."
-prepare_benchmark vllm-bench-8k-1k
 # [START hypercomputer_gpu_infer_deepseek_r1_benchmark_8k_1k_run]
+kubectl delete pod vllm-bench-8k-1k --ignore-not-found
 envsubst '$MODEL_BUCKET' < deepseek_r1_8k_1k.yaml | kubectl apply -f -
 # [END hypercomputer_gpu_infer_deepseek_r1_benchmark_8k_1k_run]
 wait_for_benchmark vllm-bench-8k-1k

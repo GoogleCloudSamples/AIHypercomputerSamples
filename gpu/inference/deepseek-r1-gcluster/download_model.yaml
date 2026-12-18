@@ -5,10 +5,10 @@ metadata:
   name: download-deepseek-r1
   namespace: default
 spec:
-  backoffLimit: 1
+  backoffLimit: 0
   template:
     spec:
-      restartPolicy: OnFailure
+      restartPolicy: Never
       # Schedule onto an A4 node with Local SSD
       nodeSelector:
         cloud.google.com/gke-accelerator: nvidia-b200
@@ -16,7 +16,7 @@ spec:
       - operator: Exists
       containers:
       - name: model-downloader
-        image: gcr.io/google.com/cloudsdktool/google-cloud-cli:slim
+        image: gcr.io/google.com/cloudsdktool/google-cloud-cli:596.0.1-slim@sha256:9ed9e7ffcc8e6530b02a7573bdeb7b089933247d4cd69115ed983bce21b8ce77
         env:
         - name: HF_TOKEN
           valueFrom:

@@ -18,6 +18,28 @@ set -euo pipefail
 
 : "${CLUSTER_TOOLKIT_VERSION:?CLUSTER_TOOLKIT_VERSION must be set (see 0_env.sh)}"
 
+echo "Running preflight checks..."
+# [START hypercomputer_gpu_infer_deepseek_r1_preflight]
+(
+  set -e
+  for _cmd in gcloud kubectl envsubst openssl curl tar; do
+    command -v "${_cmd}" >/dev/null 2>&1 || { echo "Error: required command not found: ${_cmd}" >&2; exit 1; }
+  done
+  : "${PROJECT_ID:?}" "${REGION:?}" "${ZONE:?}" "${CLUSTER_NAME:?}" "${MODEL_BUCKET:?}" "${TERRAFORM_BUCKET:?}" "${HF_TOKEN:?}"
+  for _pair in "PROJECT_ID=${PROJECT_ID}" "REGION=${REGION}" "ZONE=${ZONE}" "CLUSTER_NAME=${CLUSTER_NAME}" "MODEL_BUCKET=${MODEL_BUCKET}" "HF_TOKEN=${HF_TOKEN}"; do
+    case "${_pair#*=}" in YOUR_*|*[[:space:]]*) echo "Error: ${_pair%%=*} contains a placeholder or whitespace." >&2; exit 1 ;; esac
+  done
+  [[ "${CLUSTER_NAME}" =~ ^[a-z]([a-z0-9-]{0,18}[a-z0-9])?$ ]] || { echo "Error: CLUSTER_NAME must be 1-20 lowercase letters, numbers, or hyphens, starting with a letter." >&2; exit 1; }
+  [[ "${ZONE}" == "${REGION}-"* ]] || { echo "Error: ZONE (${ZONE}) must be in REGION (${REGION})." >&2; exit 1; }
+  [ "$(printf '%s' "${TERRAFORM_BUCKET}" | wc -c)" -le 63 ] || { echo "Error: TERRAFORM_BUCKET (${TERRAFORM_BUCKET}) exceeds 63 characters." >&2; exit 1; }
+  curl -fsSL --retry 3 -H "Authorization: Bearer ${HF_TOKEN}" "https://huggingface.co/api/whoami-v2" >/dev/null
+  if [ "${USE_FLEX_START:-false}" != "true" ] && [ "${USE_SPOT:-false}" != "true" ] && \
+     [ -n "${RESERVATION_NAME:-}" ] && [[ "${RESERVATION_NAME}" != YOUR_* && "${RESERVATION_NAME}" != "none" && "${RESERVATION_NAME}" != */* ]]; then
+    gcloud compute reservations describe "${RESERVATION_NAME}" --zone="${ZONE}" --project="${PROJECT_ID}" >/dev/null
+  fi
+)
+# [END hypercomputer_gpu_infer_deepseek_r1_preflight]
+
 echo "Downloading Cluster Toolkit ${CLUSTER_TOOLKIT_VERSION}..."
 # [START hypercomputer_gpu_infer_deepseek_r1_toolkit_download]
 case "$(uname -s)-$(uname -m)" in
@@ -35,17 +57,15 @@ cd cluster-toolkit
 # [END hypercomputer_gpu_infer_deepseek_r1_toolkit_download]
 
 echo "Creating the Cloud Storage bucket for the Terraform state..."
-if gcloud storage buckets describe "gs://${TERRAFORM_BUCKET}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
-  echo "Bucket gs://${TERRAFORM_BUCKET} already exists. Skipping creation."
-else
 # [START hypercomputer_gpu_infer_deepseek_r1_tf_bucket_create]
-gcloud storage buckets create "gs://${TERRAFORM_BUCKET}" \
-    --default-storage-class=STANDARD \
-    --project="${PROJECT_ID}" \
-    --location="${REGION}" \
-    --uniform-bucket-level-access
-# [END hypercomputer_gpu_infer_deepseek_r1_tf_bucket_create]
+if ! gcloud storage buckets describe "gs://${TERRAFORM_BUCKET:?}" --project="${PROJECT_ID:?}" >/dev/null 2>&1; then
+  gcloud storage buckets create "gs://${TERRAFORM_BUCKET}" \
+      --default-storage-class=STANDARD \
+      --project="${PROJECT_ID}" \
+      --location="${REGION:?}" \
+      --uniform-bucket-level-access
 fi
+# [END hypercomputer_gpu_infer_deepseek_r1_tf_bucket_create]
 
 echo "Configuring the Cluster Toolkit deployment file..."
 # [START hypercomputer_gpu_infer_deepseek_r1_deployment_configure]
@@ -60,7 +80,7 @@ vars:
   deployment_name: ${CLUSTER_NAME}
   region: ${REGION}
   zone: ${ZONE}
-  authorized_cidr: 0.0.0.0/0
+  authorized_cidr: ${AUTHORIZED_CIDR:-0.0.0.0/0}
 
 ## Choose ONE consumption model from the options below (default is Specific Reservation):
 
@@ -88,7 +108,7 @@ vars:
 EOF
 # [END hypercomputer_gpu_infer_deepseek_r1_deployment_configure]
 
-echo "Deploying the cluster (this takes ~30-45 minutes)..."
+echo "Deploying the cluster (this takes ~20-45 minutes)..."
 # [START hypercomputer_gpu_infer_deepseek_r1_cluster_create]
 ./gcluster deploy -d examples/gke-a4/gke-a4-deployment.yaml examples/gke-a4/gke-a4.yaml \
     --download-dependencies \
@@ -96,9 +116,9 @@ echo "Deploying the cluster (this takes ~30-45 minutes)..."
 # [END hypercomputer_gpu_infer_deepseek_r1_cluster_create]
 
 # [START hypercomputer_gpu_infer_deepseek_r1_cluster_get_creds]
-gcloud container clusters get-credentials "${CLUSTER_NAME}" \
-    --project="${PROJECT_ID}" \
-    --location="${REGION}"
+gcloud container clusters get-credentials "${CLUSTER_NAME:?}" \
+    --project="${PROJECT_ID:?}" \
+    --location="${REGION:?}"
 
 # [START_EXCLUDE silent]
 echo "Waiting for the JobSet controller and the gIB NCCL installer to be ready..."

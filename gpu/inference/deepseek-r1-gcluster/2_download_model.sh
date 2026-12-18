@@ -20,16 +20,14 @@ JOB_NAME="download-deepseek-r1"
 EXPECTED_SHARDS=163
 
 echo "Creating the Cloud Storage bucket for the model weights..."
-if gcloud storage buckets describe "gs://${MODEL_BUCKET}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
-  echo "Bucket gs://${MODEL_BUCKET} already exists. Skipping creation."
-else
 # [START hypercomputer_gpu_infer_deepseek_r1_model_bucket_create]
-gcloud storage buckets create "gs://${MODEL_BUCKET}" \
-    --project="${PROJECT_ID}" \
-    --location="${REGION}" \
-    --uniform-bucket-level-access
-# [END hypercomputer_gpu_infer_deepseek_r1_model_bucket_create]
+if ! gcloud storage buckets describe "gs://${MODEL_BUCKET:?}" --project="${PROJECT_ID:?}" >/dev/null 2>&1; then
+  gcloud storage buckets create "gs://${MODEL_BUCKET}" \
+      --project="${PROJECT_ID}" \
+      --location="${REGION:?}" \
+      --uniform-bucket-level-access
 fi
+# [END hypercomputer_gpu_infer_deepseek_r1_model_bucket_create]
 
 echo "Granting bucket permissions..."
 if false; then
@@ -90,15 +88,13 @@ add_iam_binding_with_retry "serviceAccount:${CLUSTER_NAME}-gke-np-sa@${PROJECT_I
 
 # [START hypercomputer_gpu_infer_deepseek_r1_secret_create]
 kubectl create secret generic hf-secret \
-    --from-literal=hf_api_token="${HF_TOKEN}" \
-    --dry-run=client -o yaml | kubectl apply -f -
+    --from-literal=hf_api_token="${HF_TOKEN:?}" \
+    --dry-run=client -o yaml | kubectl apply --server-side --field-manager=tutorial-setup --force-conflicts -f -
 # [END hypercomputer_gpu_infer_deepseek_r1_secret_create]
-
-# Jobs are immutable, so remove any leftover job from a previous run.
-kubectl delete job "${JOB_NAME}" --ignore-not-found
 
 echo "Starting the model download job..."
 # [START hypercomputer_gpu_infer_deepseek_r1_download_job]
+kubectl delete job download-deepseek-r1 --ignore-not-found
 envsubst '$MODEL_BUCKET' < download_model.yaml | kubectl apply -f -
 # [END hypercomputer_gpu_infer_deepseek_r1_download_job]
 
@@ -120,7 +116,7 @@ if ! kubectl wait --for=condition=Ready --timeout=600s pod -l job-name="${JOB_NA
   exit 1
 fi
 
-echo "Download pod is running. Streaming logs while the model downloads (~30-40 minutes)..."
+echo "Download pod is running. Streaming logs while the model downloads (~20-40 minutes)..."
 kubectl logs -f "job/${JOB_NAME}" &
 LOG_PID=$!
 trap 'kill "${LOG_PID}" 2>/dev/null || true' EXIT
@@ -155,5 +151,5 @@ fi
 echo "All ${SHARDS} safetensors shards are in gs://${MODEL_BUCKET}/DeepSeek-R1."
 
 # [START hypercomputer_gpu_infer_deepseek_r1_download_job_delete]
-kubectl delete job download-deepseek-r1
+kubectl delete job download-deepseek-r1 --ignore-not-found
 # [END hypercomputer_gpu_infer_deepseek_r1_download_job_delete]

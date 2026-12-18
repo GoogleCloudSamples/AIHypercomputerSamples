@@ -28,7 +28,7 @@ metadata:
     app: vllm-r1
 spec:
   failurePolicy:
-    maxRestarts: 3
+    maxRestarts: 0
     restartStrategy: Recreate
   network:
     enableDNSHostnames: true
@@ -41,7 +41,7 @@ spec:
       spec:
         parallelism: 1
         completions: 1
-        backoffLimit: 1
+        backoffLimit: 0
         template:
           metadata:
             labels:
@@ -78,7 +78,7 @@ spec:
                     name: ray-auth-secret
                     key: auth_token
               - name: NCCL_DEBUG
-                value: "INFO"
+                value: "WARN"
               - name: VLLM_ENGINE_READY_TIMEOUT_S
                 value: "1800"
               - name: VLLM_RPC_TIMEOUT
@@ -149,8 +149,10 @@ spec:
                 readOnly: true
               - mountPath: /usr/local/gib
                 name: gib
+                readOnly: true
               - mountPath: /usr/local/nvidia/lib64
                 name: nvidia-lib64
+                readOnly: true
             volumes:
             - name: dshm
               emptyDir:
@@ -175,7 +177,7 @@ spec:
       spec:
         parallelism: 1
         completions: 1
-        backoffLimit: 1
+        backoffLimit: 0
         template:
           metadata:
             labels:
@@ -212,7 +214,7 @@ spec:
                     name: ray-auth-secret
                     key: auth_token
               - name: NCCL_DEBUG
-                value: "INFO"
+                value: "WARN"
               - name: VLLM_ENGINE_READY_TIMEOUT_S
                 value: "1800"
               - name: VLLM_RPC_TIMEOUT
@@ -258,8 +260,10 @@ spec:
                 readOnly: true
               - mountPath: /usr/local/gib
                 name: gib
+                readOnly: true
               - mountPath: /usr/local/nvidia/lib64
                 name: nvidia-lib64
+                readOnly: true
             volumes:
             - name: dshm
               emptyDir:
