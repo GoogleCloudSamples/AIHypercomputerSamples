@@ -49,7 +49,7 @@ COMPUTE_SA="${PROJECT_NUMBER}-compute@developer.gserviceaccount.com"
 for role in roles/storage.objectViewer roles/logging.logWriter roles/artifactregistry.writer; do
   gcloud projects add-iam-policy-binding "${PROJECT:?}" \
     --member="serviceAccount:${COMPUTE_SA}" \
-    --role="$role" --quiet
+    --role="$role" --condition=None --quiet
 done
 
 echo "[$(date)] ==================== Deploying cluster with gcluster... ===================="
@@ -104,7 +104,7 @@ PY
 # Configure docker and IAM for the service accounts created by cluster-toolkit
 gcloud auth configure-docker gcr.io --quiet
 gcloud auth configure-docker "${REGION:?}-docker.pkg.dev" --quiet
-gcloud projects add-iam-policy-binding "${PROJECT:?}" --member="serviceAccount:${CLUSTER_NAME:?}-gke-wl-sa@${PROJECT}.iam.gserviceaccount.com" --role="roles/storage.admin" --quiet
-gcloud projects add-iam-policy-binding "${PROJECT:?}" --member="serviceAccount:${CLUSTER_NAME:?}-gke-np-sa@${PROJECT}.iam.gserviceaccount.com" --role="roles/storage.admin" --quiet
+gcloud projects add-iam-policy-binding "${PROJECT:?}" --member="serviceAccount:${CLUSTER_NAME:?}-gke-wl-sa@${PROJECT}.iam.gserviceaccount.com" --role="roles/storage.admin" --condition=None --quiet
+gcloud projects add-iam-policy-binding "${PROJECT:?}" --member="serviceAccount:${CLUSTER_NAME:?}-gke-np-sa@${PROJECT}.iam.gserviceaccount.com" --role="roles/storage.admin" --condition=None --quiet
 
 echo "[$(date)] ==================== Cluster deployment completed. ===================="
