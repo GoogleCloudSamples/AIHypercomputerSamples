@@ -28,6 +28,9 @@ echo "[$(date)] ==================== Installing Cluster Toolkit ${CLUSTER_TOOLKI
 # Download and extract the prebuilt Cluster Toolkit bundle for this OS and CPU
 # architecture into the sample directory.
 OS=$(uname -s | tr '[:upper:]' '[:lower:]')
+case "${OS}" in
+  darwin) OS="mac" ;;
+esac
 ARCH=$(uname -m)
 case "${ARCH}" in
   x86_64) ARCH="amd64" ;;

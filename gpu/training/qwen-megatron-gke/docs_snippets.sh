@@ -35,7 +35,7 @@ curl -fLO https://raw.githubusercontent.com/GoogleCloudSamples/AIHypercomputerSa
 # [START hypercomputer_gpu_train_qwen_megatron_gke_nccl_test]
 NCCL_JOBSET="$(kubectl create -f examples/gke-a4/nccl-jobset-example.yaml -o jsonpath='{.metadata.name}')" && \
   kubectl wait --for=condition=Completed "jobset/${NCCL_JOBSET}" --timeout=600s && \
-  kubectl logs --tail=-1 -l "jobset.sigs.k8s.io/jobset-name=${NCCL_JOBSET},batch.kubernetes.io/job-completion-index=0"
+  kubectl logs --tail=-1 -l "jobset.sigs.k8s.io/jobset-name=${NCCL_JOBSET},batch.kubernetes.io/job-completion-index=0" -c nccl | sed -n '/out-of-place/,$p'
 # [END hypercomputer_gpu_train_qwen_megatron_gke_nccl_test]
 
 # [START hypercomputer_gpu_train_qwen_megatron_gke_nccl_cleanup]
@@ -51,3 +51,17 @@ kubectl logs -f --tail=-1 -l jobset.sigs.k8s.io/jobset-name=qwen3-30b-a3b,batch.
 # [START hypercomputer_gpu_train_qwen_megatron_gke_resume_logs_live]
 kubectl logs -f --tail=-1 -l jobset.sigs.k8s.io/jobset-name=qwen3-30b-a3b,batch.kubernetes.io/job-completion-index=0 -c megatron-bridge
 # [END hypercomputer_gpu_train_qwen_megatron_gke_resume_logs_live]
+
+# Verify saved dataset and checkpoint listings from /tmp/*.txt
+# [START hypercomputer_gpu_train_qwen_megatron_gke_verify_dataset_grep]
+grep -E "c4_qwen3_text_document\.(bin|idx)$" /tmp/training-dataset.txt
+# [END hypercomputer_gpu_train_qwen_megatron_gke_verify_dataset_grep]
+
+# [START hypercomputer_gpu_train_qwen_megatron_gke_verify_ckpt_root_grep]
+grep -E "(latest_checkpointed_iteration\.txt|iter_00000(25|50)/)$" /tmp/checkpoint-root.txt
+# [END hypercomputer_gpu_train_qwen_megatron_gke_verify_ckpt_root_grep]
+
+# [START hypercomputer_gpu_train_qwen_megatron_gke_verify_ckpt_dirs_grep]
+grep -c '\.distcp$' /tmp/checkpoint-iter25.txt /tmp/checkpoint-iter50.txt
+grep -E "(run_config\.yaml|train_state\.pt)$" /tmp/checkpoint-iter25.txt /tmp/checkpoint-iter50.txt
+# [END hypercomputer_gpu_train_qwen_megatron_gke_verify_ckpt_dirs_grep]
