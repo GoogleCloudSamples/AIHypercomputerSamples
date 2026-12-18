@@ -28,7 +28,7 @@ spec:
   completionMode: Indexed
   completions: 4
   parallelism: 4
-  backoffLimitPerIndex: 2
+  backoffLimitPerIndex: 1
   template:
     metadata:
       labels:
@@ -51,7 +51,7 @@ spec:
               app: qwen3-8-2-4t-stage-weights
       initContainers:
         - name: download
-          image: nvcr.io/nvidia/ai-dynamo/sglang-runtime:1.5.0
+          image: nvcr.io/nvidia/ai-dynamo/sglang-runtime:1.5.0@sha256:5d481e748e2383f0e7c8494990fff5b31d28e4c28a8388a23276334a9240dc17
           command: ["python3", "-c"]
           args:
             - |
@@ -108,7 +108,7 @@ spec:
               mountPath: /ssd
       containers:
         - name: upload
-          image: gcr.io/google.com/cloudsdktool/google-cloud-cli:slim
+          image: gcr.io/google.com/cloudsdktool/google-cloud-cli:596.0.1-slim@sha256:9ed9e7ffcc8e6530b02a7573bdeb7b089933247d4cd69115ed983bce21b8ce77
           command: ["/bin/bash", "-c"]
           args:
             - |

@@ -27,26 +27,48 @@ fi
 
 # [START hypercomputer_gpu_infer_qwen38_2t_create_weights_bucket]
 GSA=$(kubectl get sa workload-identity-k8s-sa -o jsonpath='{.metadata.annotations.iam\.gke\.io/gcp-service-account}')
-gcloud storage buckets add-iam-policy-binding "gs://${GCS_BUCKET}" \
+: "${GSA:?workload-identity-k8s-sa annotation missing}"
+gcloud storage buckets add-iam-policy-binding "gs://${GCS_BUCKET:?}" \
     --member="serviceAccount:${GSA}" \
     --role="roles/storage.objectUser"
 # [END hypercomputer_gpu_infer_qwen38_2t_create_weights_bucket]
 
 echo "[$(date)] ==================== Staging Qwen 3.8 2.4T model weights to gs://${GCS_BUCKET}... ===================="
-kubectl delete job qwen3-8-2-4t-stage-weights --ignore-not-found >/dev/null 2>&1 || true
-
 # [START hypercomputer_gpu_infer_qwen38_2t_stage_weights]
+: "${GCS_BUCKET:?}"
+kubectl delete job qwen3-8-2-4t-stage-weights --ignore-not-found
 envsubst '${GCS_BUCKET}' < qwen3.8-2.4t-nvfp4-stage-weights-job.yaml | kubectl apply -f -
 
-kubectl wait --for=condition=complete job/qwen3-8-2-4t-stage-weights --timeout=2h
+_stage_deadline=$((SECONDS + 7200))
+_stage_status=""
+while [ "${SECONDS}" -lt "${_stage_deadline}" ]; do
+  if [ "$(kubectl get job qwen3-8-2-4t-stage-weights -o jsonpath='{.status.conditions[?(@.type=="Complete")].status}' 2>/dev/null || true)" = "True" ]; then
+    _stage_status="Complete"
+    break
+  fi
+  if [ "$(kubectl get job qwen3-8-2-4t-stage-weights -o jsonpath='{.status.conditions[?(@.type=="Failed")].status}' 2>/dev/null || true)" = "True" ]; then
+    _stage_status="Failed"
+    break
+  fi
+  sleep 15
+done
+[ "${_stage_status}" = "Complete" ] || { echo "Staging job did not complete (status=${_stage_status:-timeout})." >&2; kubectl describe job qwen3-8-2-4t-stage-weights >&2; false; }
 # [END hypercomputer_gpu_infer_qwen38_2t_stage_weights]
 
+echo "Verifying all 200 safetensors shards are present in gs://${GCS_BUCKET}..."
+shard_count="$(gcloud storage ls "gs://${GCS_BUCKET}/hf_models/models--nvidia--qwen3_8-2_4t-a95b-nvfp4/*.safetensors" | wc -l | tr -d ' ')"
+if [ "${shard_count}" -ne 200 ]; then
+  echo "Error: expected 200 .safetensors shards in gs://${GCS_BUCKET}, found ${shard_count}." >&2
+  exit 1
+fi
+
 # [START hypercomputer_gpu_infer_qwen38_2t_stage_weights_delete_job]
-kubectl delete job qwen3-8-2-4t-stage-weights
+kubectl delete job qwen3-8-2-4t-stage-weights --ignore-not-found
 # [END hypercomputer_gpu_infer_qwen38_2t_stage_weights_delete_job]
 
 echo "[$(date)] ==================== Deploying Qwen 3.8 2.4T multihost PD-disaggregated server... ===================="
 # [START hypercomputer_gpu_infer_qwen38_2t_deploy]
+: "${GCS_BUCKET:?}"
 envsubst '${GCS_BUCKET}' < qwen3.8-2.4t-nvfp4-multihost-a4-gcsfuse.yaml | kubectl apply -f -
 # [END hypercomputer_gpu_infer_qwen38_2t_deploy]
 

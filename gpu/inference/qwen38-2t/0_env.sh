@@ -24,9 +24,10 @@ export GCS_BUCKET="YOUR_BUCKET_NAME"
 export HF_TOKEN="YOUR_HF_TOKEN"
 export CLUSTER_TOOLKIT_VERSION="v1.104.0"
 export DYNAMO_RELEASE_VERSION="1.5.0"
+export AUTHORIZED_CIDR="0.0.0.0/0" # or restrict to your workstation IP as a /32
 
-gcloud config set project "${PROJECT_ID}"
-gcloud config set billing/quota_project "${PROJECT_ID}"
+gcloud config set project "${PROJECT_ID:?}"
+gcloud config set billing/quota_project "${PROJECT_ID:?}"
 # [END hypercomputer_gpu_infer_qwen38_2t_env]
 
 # Ensure CLUSTER_NAME is <= 20 chars so service account IDs (${CLUSTER_NAME}-gke-np-sa) stay <= 30 chars
@@ -36,5 +37,9 @@ case "${CLUSTER_NAME}" in
     ;;
 esac
 if [ "${#CLUSTER_NAME}" -gt 20 ]; then
-  export CLUSTER_NAME="$(printf '%.20s' "${CLUSTER_NAME}")"
+  CLUSTER_NAME="$(printf '%.20s' "${CLUSTER_NAME}")"
+  while [ "${CLUSTER_NAME%-}" != "${CLUSTER_NAME}" ]; do
+    CLUSTER_NAME="${CLUSTER_NAME%-}"
+  done
+  export CLUSTER_NAME
 fi

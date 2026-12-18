@@ -20,7 +20,7 @@ echo "[$(date)] ==================== Starting validation... ====================
 
 frontend_pod=$(kubectl get pod -l 'nvidia.com/dynamo-component-type=frontend' -o jsonpath='{.items[0].metadata.name}')
 echo "Waiting for frontend pod ${frontend_pod} to be Ready..."
-kubectl wait --for=condition=Ready "pod/${frontend_pod}" --timeout=1800s
+kubectl wait --for=condition=Ready "pod/${frontend_pod:?frontend pod not found}" --timeout=1800s
 
 echo "Setting up port-forwarding to svc/qwen3-8-2-4t-a4-disagg-frontend on port 8000..."
 kubectl port-forward svc/qwen3-8-2-4t-a4-disagg-frontend 8000:8000 >/dev/null 2>&1 &
@@ -48,7 +48,7 @@ until curl -sf http://127.0.0.1:8000/v1/models | grep -q "Qwen3.8-2.4T-A95B-NVFP
 done
 
 echo "Executing test query to nvidia/Qwen3.8-2.4T-A95B-NVFP4..."
-response=$(curl -s http://127.0.0.1:8000/v1/chat/completions \
+response=$(curl -fsS http://127.0.0.1:8000/v1/chat/completions \
   -X POST \
   -H "Content-Type: application/json" \
   -d '{
@@ -68,10 +68,11 @@ fi
 
 if [[ "${SKIP_BENCHMARK:-false}" != "true" && -f "benchmark.log" ]]; then
   echo "Verifying benchmark output from benchmark.log..."
-  if grep -q "Serving Benchmark Result" benchmark.log && grep -q "Successful requests:" benchmark.log; then
-    echo "Benchmark validation succeeded!"
+  successful_requests=$(awk -F: '/^Successful requests:/ {gsub(/[[:space:]]/, "", $2); v=$2} END {print v}' benchmark.log)
+  if grep -q "Serving Benchmark Result" benchmark.log && [[ "${successful_requests:-}" =~ ^[0-9]+$ ]] && [ "${successful_requests}" -eq 256 ]; then
+    echo "Benchmark validation succeeded (${successful_requests}/256 requests)!"
   else
-    echo "Validation Failed! Expected 'Serving Benchmark Result' in benchmark.log:" >&2
+    echo "Validation Failed! Expected 'Serving Benchmark Result' with 256 successful requests in benchmark.log (got '${successful_requests:-missing}'):" >&2
     cat benchmark.log >&2
     exit 1
   fi

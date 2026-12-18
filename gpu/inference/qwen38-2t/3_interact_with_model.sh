@@ -54,7 +54,7 @@ EOF
 
 echo "=== Response ==="
 # [START hypercomputer_gpu_infer_qwen38_2t_interact]
-curl -s http://127.0.0.1:8000/v1/chat/completions \
+curl -fsS http://127.0.0.1:8000/v1/chat/completions \
   -H "Content-Type: application/json" \
   -d '{
     "model": "nvidia/Qwen3.8-2.4T-A95B-NVFP4",
