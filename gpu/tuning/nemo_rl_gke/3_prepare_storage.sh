@@ -24,12 +24,30 @@ gcloud compute addresses create ${LUSTRE_NAME}-range \
 # [END hypercomputer_gpu_tune_gemma3_27b_nemo_rl_lustre_ip_range_create]
 
 echo "[$(date)] ========== Creating VPC peering connection... =========="
+connect_vpc_peering() {
 # [START hypercomputer_gpu_tune_gemma3_27b_nemo_rl_lustre_connect_vpc_peering]
 gcloud services vpc-peerings connect \
     --service=servicenetworking.googleapis.com \
     --ranges=${LUSTRE_NAME}-range \
     --network=${NETWORK}
 # [END hypercomputer_gpu_tune_gemma3_27b_nemo_rl_lustre_connect_vpc_peering]
+}
+
+# If a leftover peering exists, update it to use the Lustre range instead
+if ! output=$(connect_vpc_peering 2>&1); then
+  echo "${output}"
+  if [[ "${output}" != *"Cannot modify allocated ranges"* ]]; then
+    exit 1
+  fi
+  echo "Existing VPC peering found, updating it to use ${LUSTRE_NAME}-range..."
+  gcloud services vpc-peerings update \
+      --service=servicenetworking.googleapis.com \
+      --ranges=${LUSTRE_NAME}-range \
+      --network=${NETWORK} \
+      --force
+else
+  echo "${output}"
+fi
 
 echo "[$(date)] ========== Allowing Lustre traffic from the reserved IP range... =========="
 # Not strictly required, but recommended by the Managed Lustre docs
