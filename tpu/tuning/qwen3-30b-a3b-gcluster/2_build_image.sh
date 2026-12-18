@@ -20,7 +20,9 @@ echo "[$(date)] ==================== Storage setup started. ====================
 
 echo "[$(date)] ==================== Creating Cloud Storage bucket... ===================="
 # [START hypercomputer_tpu_tune_qwen3_30b_rl_create_bucket]
-gcloud storage buckets create "gs://${GCS_BUCKET:?}" --project="${PROJECT:?}" --location="${REGION:?}" || true
+if ! gcloud storage buckets describe "gs://${GCS_BUCKET:?}" --project="${PROJECT:?}" >/dev/null 2>&1; then
+  gcloud storage buckets create "gs://${GCS_BUCKET:?}" --project="${PROJECT:?}" --location="${REGION:?}"
+fi
 # [END hypercomputer_tpu_tune_qwen3_30b_rl_create_bucket]
 echo "[$(date)] ==================== Cloud Storage bucket created. ===================="
 echo "[$(date)] ==================== Storage setup finished. ===================="
