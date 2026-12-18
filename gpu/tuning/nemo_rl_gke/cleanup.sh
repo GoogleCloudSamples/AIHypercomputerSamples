@@ -48,6 +48,21 @@ echo "[$(date)] ========== Deleting the Lustre private IP address range ========
 gcloud compute addresses delete ${LUSTRE_NAME}-range --global --quiet || true
 # [END hypercomputer_gpu_tune_gemma3_27b_nemo_rl_lustre_ip_cleanup]
 
+# Make sure the IP range is deleted
+for i in {1..5}; do
+  if ! gcloud compute addresses describe ${LUSTRE_NAME}-range --global >/dev/null 2>&1; then
+    echo "IP range ${LUSTRE_NAME}-range is deleted."
+    break
+  fi
+  if [ "${i}" -eq 5 ]; then
+    echo "Warning: IP range ${LUSTRE_NAME}-range still exists. Delete it manually." >&2
+    break
+  fi
+  echo "IP range ${LUSTRE_NAME}-range still exists, retrying delete in 30 seconds (attempt ${i}/5)..."
+  sleep 30
+  gcloud compute addresses delete ${LUSTRE_NAME}-range --global --quiet || true
+done
+
 echo "[$(date)] ========== Deleting RDMA and GVNIC subnets =========="
 # [START hypercomputer_gpu_tune_gemma3_27b_nemo_rl_subnets_cleanup]
 gcloud compute networks subnets delete ${GVNIC_NETWORK_PREFIX}-sub \
