@@ -44,5 +44,8 @@ case "${CLUSTER_NAME}" in
 esac
 if [ "${#CLUSTER_NAME}" -gt 20 ]; then
   CLUSTER_NAME="$(printf '%.20s' "${CLUSTER_NAME}")"
+  while [ "${CLUSTER_NAME%-}" != "${CLUSTER_NAME}" ]; do
+    CLUSTER_NAME="${CLUSTER_NAME%-}"
+  done
   export CLUSTER_NAME
 fi
