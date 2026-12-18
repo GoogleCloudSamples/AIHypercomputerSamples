@@ -52,7 +52,7 @@ add_iam_binding_with_retry() {
 
   until gcloud projects add-iam-policy-binding "${PROJECT:?}" \
       --member="${member}" \
-      --role="${role}" --quiet > /dev/null; do
+      --role="${role}" --condition=None --quiet > /dev/null; do
     if [ "${attempt}" -ge "${max_attempts}" ]; then
       echo "Error: Failed to grant ${role} to ${member} after ${max_attempts} attempts." >&2
       return 1
