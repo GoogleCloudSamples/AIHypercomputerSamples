@@ -27,22 +27,47 @@ fi
 
 # [START hypercomputer_gpu_infer_llama3_405b_create_weights_bucket]
 GSA=$(kubectl get sa workload-identity-k8s-sa -o jsonpath='{.metadata.annotations.iam\.gke\.io/gcp-service-account}')
-gcloud storage buckets add-iam-policy-binding "gs://${GCS_BUCKET}" \
+: "${GSA:?workload-identity-k8s-sa is missing the iam.gke.io/gcp-service-account annotation}"
+gcloud storage buckets add-iam-policy-binding "gs://${GCS_BUCKET:?}" \
     --member="serviceAccount:${GSA}" \
     --role="roles/storage.objectUser"
 # [END hypercomputer_gpu_infer_llama3_405b_create_weights_bucket]
 
 echo "[$(date)] ==================== Staging Llama 3.1 405B model weights to gs://${GCS_BUCKET}... ===================="
-kubectl delete job llama3-405b-stage-weights --ignore-not-found >/dev/null 2>&1 || true
-
 # [START hypercomputer_gpu_infer_llama3_405b_stage_weights]
+kubectl delete job llama3-405b-stage-weights --ignore-not-found
 envsubst '${GCS_BUCKET}' < llama3.1-405b-stage-weights-job.yaml | kubectl apply -f -
 
-kubectl wait --for=condition=complete job/llama3-405b-stage-weights --timeout=2h
+(
+  _i=0
+  while [ "${_i}" -lt 720 ]; do
+    if _conds="$(kubectl get job llama3-405b-stage-weights -o jsonpath='{.status.conditions[?(@.status=="True")].type}' 2>/dev/null)"; then
+      case "${_conds}" in
+        *Complete*) exit 0 ;;
+        *Failed*)
+          echo "Error: job/llama3-405b-stage-weights failed." >&2
+          kubectl describe job llama3-405b-stage-weights >&2
+          exit 1
+          ;;
+      esac
+    fi
+    sleep 10
+    _i=$((_i + 1))
+  done
+  echo "Error: timed out after 2h waiting for job/llama3-405b-stage-weights." >&2
+  exit 1
+)
 # [END hypercomputer_gpu_infer_llama3_405b_stage_weights]
 
+shards="$( (gcloud storage ls "gs://${GCS_BUCKET}/hf_models/models--nvidia--llama-3_1-405b-instruct-fp8/*.safetensors" 2>/dev/null || true) | wc -l | tr -d ' ')"
+if [ "${shards}" -ne 86 ]; then
+  echo "Error: found ${shards}/86 safetensors shards in gs://${GCS_BUCKET}/hf_models/models--nvidia--llama-3_1-405b-instruct-fp8." >&2
+  exit 1
+fi
+echo "Verified ${shards} safetensors shards in gs://${GCS_BUCKET}."
+
 # [START hypercomputer_gpu_infer_llama3_405b_stage_weights_delete_job]
-kubectl delete job llama3-405b-stage-weights
+kubectl delete job llama3-405b-stage-weights --ignore-not-found
 # [END hypercomputer_gpu_infer_llama3_405b_stage_weights_delete_job]
 
 echo "[$(date)] ==================== Deploying Llama 3.1 405B PD-disaggregated server... ===================="
@@ -55,9 +80,9 @@ timeout=600
 elapsed=0
 while true; do
   # [START hypercomputer_gpu_infer_llama3_405b_pods_definition]
-  frontend_pod=$(kubectl get pods -l "nvidia.com/dynamo-component-type=frontend" -o jsonpath='{.items[*].metadata.name}')
-  prefill_pod=$(kubectl get pods -l "nvidia.com/dynamo-sub-component-type=prefill" -o jsonpath='{.items[*].metadata.name}')
-  decode_pod=$(kubectl get pods -l "nvidia.com/dynamo-sub-component-type=decode" -o jsonpath='{.items[*].metadata.name}')
+  frontend_pod=$(kubectl get pods --field-selector=status.phase!=Failed,status.phase!=Succeeded -l "nvidia.com/dynamo-component-type=frontend" -o jsonpath='{.items[0].metadata.name}')
+  prefill_pod=$(kubectl get pods --field-selector=status.phase!=Failed,status.phase!=Succeeded -l "nvidia.com/dynamo-sub-component-type=prefill" -o jsonpath='{.items[0].metadata.name}')
+  decode_pod=$(kubectl get pods --field-selector=status.phase!=Failed,status.phase!=Succeeded -l "nvidia.com/dynamo-sub-component-type=decode" -o jsonpath='{.items[0].metadata.name}')
   # [END hypercomputer_gpu_infer_llama3_405b_pods_definition]
   if [[ -n "${frontend_pod}" && -n "${prefill_pod}" && -n "${decode_pod}" ]]; then
     break

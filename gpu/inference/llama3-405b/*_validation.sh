@@ -34,7 +34,7 @@ trap cleanup EXIT
 echo "Polling endpoint readiness..."
 limit=300
 count=0
-until curl -s http://127.0.0.1:8000/health >/dev/null || curl -s http://127.0.0.1:8000/v1/models >/dev/null; do
+until curl -sf http://127.0.0.1:8000/v1/models | grep -q "Llama-3.1-405B-Instruct-FP8"; do
   if [[ "${count}" -ge "${limit}" ]]; then
     echo "Timeout waiting for model endpoint to become healthy." >&2
     exit 1
@@ -48,7 +48,7 @@ until curl -s http://127.0.0.1:8000/health >/dev/null || curl -s http://127.0.0.
 done
 
 echo "Executing test query to nvidia/Llama-3.1-405B-Instruct-FP8..."
-response=$(curl -s http://127.0.0.1:8000/v1/chat/completions \
+response=$(curl -sfS http://127.0.0.1:8000/v1/chat/completions \
   -X POST \
   -H "Content-Type: application/json" \
   -d '{
@@ -68,8 +68,14 @@ fi
 
 if [[ "${SKIP_BENCHMARK:-false}" != "true" && -f "benchmark.log" ]]; then
   echo "Verifying benchmark output from benchmark.log..."
-  if grep -q "Serving Benchmark Result" benchmark.log && grep -q "Successful requests:" benchmark.log; then
-    echo "Benchmark validation succeeded!"
+  if grep -q "Serving Benchmark Result" benchmark.log; then
+    completed=$(awk -F: '/^Successful requests:/ {gsub(/ /, "", $2); print $2}' benchmark.log)
+    if [[ "${completed:-0}" -ne 2048 ]]; then
+      echo "Validation Failed! Expected 2048 successful requests, got ${completed:-0}:" >&2
+      cat benchmark.log >&2
+      exit 1
+    fi
+    echo "Benchmark validation succeeded (${completed}/2048 requests completed)!"
   else
     echo "Validation Failed! Expected 'Serving Benchmark Result' in benchmark.log:" >&2
     cat benchmark.log >&2

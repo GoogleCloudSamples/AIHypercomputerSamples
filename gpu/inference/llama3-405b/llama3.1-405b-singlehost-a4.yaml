@@ -12,7 +12,6 @@
 # See the License for the specific language governing permissions and
 # limitations under the License.
 
-# [START hypercomputer_gpu_infer_llama3_405b_manifest]
 # ==============================================================================
 # Single-Host Disaggregated Serving of Llama 3.1 405B FP8 on GKE
 # using NVIDIA Dynamo Platform (v1.5.0) and SGLang on GPU A4 (2 x a4-highgpu-8g)
@@ -324,4 +323,3 @@ spec:
               path: /home/kubernetes/bin/gib
           - name: data-volume
             emptyDir: {}
-# [END hypercomputer_gpu_infer_llama3_405b_manifest]

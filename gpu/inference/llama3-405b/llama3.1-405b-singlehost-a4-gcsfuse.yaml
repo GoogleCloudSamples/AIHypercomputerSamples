@@ -89,7 +89,7 @@ spec:
             operator: "Exists"
             effect: "NoSchedule"
         mainContainer:
-          image: nvcr.io/nvidia/ai-dynamo/sglang-runtime:1.5.0
+          image: nvcr.io/nvidia/ai-dynamo/sglang-runtime:1.5.0@sha256:5d481e748e2383f0e7c8494990fff5b31d28e4c28a8388a23276334a9240dc17
           command: ["/bin/bash", "-c"]
           args:
             - |
@@ -167,7 +167,7 @@ spec:
             value: "amd64"
             effect: "NoSchedule"
         mainContainer:
-          image: nvcr.io/nvidia/ai-dynamo/sglang-runtime:1.5.0
+          image: nvcr.io/nvidia/ai-dynamo/sglang-runtime:1.5.0@sha256:5d481e748e2383f0e7c8494990fff5b31d28e4c28a8388a23276334a9240dc17
           resources:
             claims:
               - name: rdma
@@ -203,8 +203,10 @@ spec:
           volumeMounts:
             - name: library-dir-host
               mountPath: /usr/local/nvidia
+              readOnly: true
             - name: gib
               mountPath: /usr/local/gib
+              readOnly: true
             - name: gcs-model-dir
               mountPath: /model-weights
               readOnly: true
@@ -294,7 +296,7 @@ spec:
             value: "amd64"
             effect: "NoSchedule"
         mainContainer:
-          image: nvcr.io/nvidia/ai-dynamo/sglang-runtime:1.5.0
+          image: nvcr.io/nvidia/ai-dynamo/sglang-runtime:1.5.0@sha256:5d481e748e2383f0e7c8494990fff5b31d28e4c28a8388a23276334a9240dc17
           resources:
             claims:
               - name: rdma
@@ -329,8 +331,10 @@ spec:
           volumeMounts:
             - name: library-dir-host
               mountPath: /usr/local/nvidia
+              readOnly: true
             - name: gib
               mountPath: /usr/local/gib
+              readOnly: true
             - name: gcs-model-dir
               mountPath: /model-weights
               readOnly: true

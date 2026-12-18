@@ -23,9 +23,9 @@ fi
 
 echo "[$(date)] ==================== Starting Llama 3.1 405B 1k/1k benchmark... ===================="
 # [START hypercomputer_gpu_infer_llama3_405b_benchmark]
-ROUTER_POD=$(kubectl get pod -l 'nvidia.com/dynamo-component-type=frontend' -o jsonpath='{.items[0].metadata.name}')
+ROUTER_POD=$(kubectl get pod --field-selector=status.phase=Running -l 'nvidia.com/dynamo-component-type=frontend' -o jsonpath='{.items[0].metadata.name}')
 
-kubectl exec "${ROUTER_POD}" -- python3 -m sglang.bench_serving \
+kubectl exec "${ROUTER_POD:?}" -- python3 -m sglang.benchmark.serving \
   --backend sglang-oai-chat \
   --base-url http://localhost:8000 \
   --model nvidia/Llama-3.1-405B-Instruct-FP8 \
