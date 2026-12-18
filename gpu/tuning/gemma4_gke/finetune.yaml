@@ -5,7 +5,7 @@ metadata:
   name: finetune-job
   namespace: default
 spec:
-  backoffLimit: 2
+  backoffLimit: 0
   template:
     metadata:
       annotations:
@@ -65,5 +65,5 @@ spec:
         cloud.google.com/reservation-name: $RESERVATION
         cloud.google.com/reservation-affinity: "specific"
         cloud.google.com/gke-gpu-driver-version: latest
-      restartPolicy: OnFailure
+      restartPolicy: Never
 # [END hypercomputer_gpu_tune_gemma4_gke_job_yaml]

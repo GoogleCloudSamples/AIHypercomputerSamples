@@ -16,7 +16,7 @@ from huggingface_hub import login
 def get_args():
     parser = argparse.ArgumentParser()
     parser.add_argument(
-        "--model_id", type=str, default="google/gemma-4-31b-it",
+        "--model_id", type=str, default="google/gemma-4-31B-it",
         help="Hugging Face model ID")
     parser.add_argument(
         "--hf_token", type=str, default=None,
@@ -88,8 +88,8 @@ def main():
         login(args.hf_token)
     # --- 2. Create and prepare the fine-tuning dataset ---
     dataset = load_dataset(args.dataset_name, split="train")
-    dataset = dataset.shuffle().select(range(12500))
-    dataset = dataset.train_test_split(test_size=2500/12500)
+    dataset = dataset.shuffle(seed=42).select(range(12500))
+    dataset = dataset.train_test_split(test_size=2500/12500, seed=42)
     # --- 3. Configure Model and Tokenizer ---
     if torch.cuda.is_available() and torch.cuda.get_device_capability()[0] >= 8:
         torch_dtype_obj = torch.bfloat16
@@ -168,9 +168,9 @@ def main():
         save_strategy=args.save_strategy,
         save_steps=args.save_steps,
         packing=False,
-        label_names=["domain"],
-        gradient_checkpointing=True,
-        gradient_checkpointing_kwargs={"use_reentrant": False},
+        label_names=["labels"],
+        activation_checkpointing=True,
+        activation_checkpointing_kwargs={"use_reentrant": False},
         optim="adamw_torch",
         fp16=True if torch_dtype_obj == torch.float16 else False,
         bf16=True if torch_dtype_obj == torch.bfloat16 else False,
@@ -200,6 +200,8 @@ def main():
         trainer.accelerator.state.fsdp_plugin.set_state_dict_type(
             "FULL_STATE_DICT")
     trainer.save_model(args.output_dir)
+    if args.push_to_hub:
+        trainer.push_to_hub()
     if torch.distributed.is_initialized():
         torch.distributed.destroy_process_group()
 

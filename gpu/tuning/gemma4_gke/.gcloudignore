@@ -1,0 +1,5 @@
+*
+!Dockerfile
+!cloudbuild.yaml
+!finetune.py
+!accel_fsdp_gemma4_config.yaml

@@ -18,6 +18,7 @@ set -euo pipefail
 
 declare -r JOB_NAME="finetune-job"
 declare -r LOG_FILE="$(mktemp)"
+trap 'rm -f "${LOG_FILE}"' EXIT
 
 echo "[$(date)] ==================== Starting Validation... ===================="
 
@@ -32,7 +33,7 @@ if [[ "${TRAINING_COUNT}" -ne 8 ]]; then
 fi
 
 # Verify that the fine-tuned adapter was pushed to the Hugging Face Hub
-HF_USERNAME="$(curl -sSf -H "Authorization: Bearer ${HF_TOKEN}" \
+HF_USERNAME="$(curl -sSf -H "Authorization: Bearer ${HF_TOKEN:?}" \
     https://huggingface.co/api/whoami-v2 \
     | python3 -c "import json, sys; print(json.load(sys.stdin)['name'])")"
 declare -r HF_REPO="${HF_USERNAME}/gemma-31b-text-to-sql"

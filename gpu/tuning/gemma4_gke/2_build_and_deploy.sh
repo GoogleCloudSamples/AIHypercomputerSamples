@@ -17,30 +17,56 @@
 set -euo pipefail
 
 # 1. Build and Submit
+if [ ! -f cloudbuild.yaml ]; then
+    echo "Error: run this script from the directory containing cloudbuild.yaml." >&2
+    exit 1
+fi
 # [START hypercomputer_gpu_tune_gemma4_gke_build_submit]
 gcloud builds submit . \
-    --substitutions=_ARTIFACT_REPO_LOCATION="${ARTIFACT_REPO_LOCATION}"
+    --project="${PROJECT_ID:?}" \
+    --substitutions=_ARTIFACT_REPO_LOCATION="${ARTIFACT_REPO_LOCATION:?}"
 # [END hypercomputer_gpu_tune_gemma4_gke_build_submit]
 echo "[$(date)] ==================== Build finished. ===================="
 
 # 2. Set image name for the job template
 # [START hypercomputer_gpu_tune_gemma4_gke_set_image_url]
-IMAGE_REGISTRY="${ARTIFACT_REPO_LOCATION}-docker.pkg.dev/${PROJECT_ID}"
+IMAGE_REGISTRY="${ARTIFACT_REPO_LOCATION:?}-docker.pkg.dev/${PROJECT_ID:?}"
 export IMAGE_URL="${IMAGE_REGISTRY}/gemma/finetune-gemma-gpu:2.0.0"
 # [END hypercomputer_gpu_tune_gemma4_gke_set_image_url]
 
 # 3. Deploy Job
 # [START hypercomputer_gpu_tune_gemma4_gke_deploy_job]
-envsubst < finetune.yaml | kubectl apply -f -
+: "${IMAGE_URL:?}" "${RESERVATION:?}"
+kubectl delete job finetune-job --ignore-not-found=true
+envsubst '${IMAGE_URL} ${RESERVATION}' < finetune.yaml | kubectl apply -f -
 # [END hypercomputer_gpu_tune_gemma4_gke_deploy_job]
 echo "[$(date)] ==================== Job deployed. ===================="
 
 # 4. Monitor Job
-echo "Waiting for finetune-job to complete..."
-kubectl wait --for=condition=complete "job/finetune-job" --timeout=14400s || {
-    echo "Job failed or timed out. Fetching status and logs..."
-    kubectl describe job finetune-job
-    kubectl logs jobs/finetune-job || true
+WAIT_TIMEOUT_SECONDS=14400
+WAIT_START_SECONDS="${SECONDS}"
+JOB_COMPLETED=false
+echo "Waiting for finetune-job to complete (timeout: ${WAIT_TIMEOUT_SECONDS}s)..."
+while true; do
+    if [[ "$(kubectl get job finetune-job -o jsonpath='{.status.conditions[?(@.type=="Complete")].status}' 2>/dev/null || true)" == "True" ]]; then
+        JOB_COMPLETED=true
+        break
+    fi
+    if [[ "$(kubectl get job finetune-job -o jsonpath='{.status.conditions[?(@.type=="Failed")].status}' 2>/dev/null || true)" == "True" ]]; then
+        echo "Error: finetune-job entered Failed state." >&2
+        break
+    fi
+    if (( SECONDS - WAIT_START_SECONDS >= WAIT_TIMEOUT_SECONDS )); then
+        echo "Error: timed out after ${WAIT_TIMEOUT_SECONDS}s waiting for finetune-job to complete." >&2
+        break
+    fi
+    sleep 30
+done
+if [[ "${JOB_COMPLETED}" != "true" ]]; then
+    echo "Fetching status and logs..."
+    kubectl describe job finetune-job || true
+    kubectl describe pods -l job-name=finetune-job || true
+    kubectl logs jobs/finetune-job --tail=200 || true
     exit 1
-}
+fi
 echo "[$(date)] ==================== Job completed. ==================="
