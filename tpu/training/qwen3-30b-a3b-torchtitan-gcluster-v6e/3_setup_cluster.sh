@@ -49,7 +49,7 @@ vars:
   num_slices: 1
   machine_type: ct6e-standard-4t
   tpu_topology: ${TOPOLOGY}
-  authorized_cidr: 0.0.0.0/0
+  authorized_cidr: ${AUTHORIZED_CIDR:-0.0.0.0/0}
   enable_pathways_for_tpus: false
   reservation_affinity:
     consume_reservation_type: SPECIFIC_RESERVATION
@@ -60,8 +60,8 @@ EOF
 
 echo "[$(date)] ==================== Deploying the cluster with Cluster Toolkit... ===================="
 # [START hypercomputer_tpu_train_qwen3_30b_a3b_deploy_cluster]
-cp examples/gke-tpu-v6e/gke-tpu-v6e.yaml gke-tpu-v6e.yaml
-sed -i '/- id: gke-tpu-v6e-cluster/,/settings:/ s/^\( *\)settings:$/&\n\1  enable_gcsfuse_csi: true/' gke-tpu-v6e.yaml
+awk '/- id: gke-tpu-v6e-cluster/{f=1} f && /^ *settings:$/{print; sub(/settings:$/, "  enable_gcsfuse_csi: true"); f=0} 1' \
+  examples/gke-tpu-v6e/gke-tpu-v6e.yaml > gke-tpu-v6e.yaml
 ./gcluster deploy -d "${CLUSTER_NAME}-deployment.yaml" gke-tpu-v6e.yaml --download-dependencies --auto-approve
 # [END hypercomputer_tpu_train_qwen3_30b_a3b_deploy_cluster]
 

@@ -47,14 +47,23 @@ fi
 
 echo "[$(date)] ==================== Destroying the cluster... ===================="
 destroy_failed=false
-# If ./gcluster exists and is executable, and if a directory named ${CLUSTER_NAME} exists
+ctk_dir=""
 if [ -x ./gcluster ] && [ -d "${CLUSTER_NAME}" ]; then
-  if ! ./gcluster destroy "${CLUSTER_NAME}" --auto-approve --download-dependencies; then
+  ctk_dir="."
+elif [ -x "${HOME}/cluster-toolkit/gcluster" ] && [ -d "${HOME}/cluster-toolkit/${CLUSTER_NAME}" ]; then
+  ctk_dir="${HOME}/cluster-toolkit"
+fi
+if [ -n "${ctk_dir}" ]; then
+  if ! (cd "${ctk_dir}" && ./gcluster destroy "${CLUSTER_NAME:?}" --robust --auto-approve --download-dependencies); then
     destroy_failed=true
     echo "Error: gcluster destroy failed. Keeping the Terraform state and deployment files so that you can rerun it." >&2
   fi
+elif gcloud container clusters describe "${CLUSTER_NAME}" --location="${REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1 || \
+     gcloud compute networks describe "${CLUSTER_NAME}-net-0" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+  destroy_failed=true
+  echo "Error: Cluster Toolkit binary or deployment directory not found, but cluster or network resources for ${CLUSTER_NAME} still exist. Keeping gs://${TF_STATE_BUCKET}." >&2
 else
-  echo "Cluster Toolkit binary or deployment directory not found. Skipping gcluster destroy."
+  echo "Cluster Toolkit binary or deployment directory not found and no live cluster or network detected. Skipping gcluster destroy."
 fi
 
 echo "[$(date)] ==================== Checking reservation usage... ===================="
@@ -64,22 +73,37 @@ gcloud compute reservations describe "${RESERVATION_NAME}" \
   --format='yaml(name,status,aggregateReservation)'
 # [END hypercomputer_tpu_train_qwen3_30b_a3b_check_reservation]
 
+if [ "${destroy_failed}" = false ]; then
+  if gcloud container clusters describe "${CLUSTER_NAME}" --location="${REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1 || \
+     gcloud compute networks describe "${CLUSTER_NAME}-net-0" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+    destroy_failed=true
+    echo "Error: cluster or network resources for ${CLUSTER_NAME} still exist after gcluster destroy. Keeping gs://${TF_STATE_BUCKET}." >&2
+  fi
+fi
+
 echo "[$(date)] ==================== Deleting buckets and the Artifact Registry repository... ===================="
+delete_failed=false
 buckets=("${BUCKET_NAME:-}")
 # Keep the Terraform state bucket if gcluster destroy failed
 if [ "${destroy_failed}" = false ]; then
   buckets+=("${TF_STATE_BUCKET:-}")
 fi
 for bucket in "${buckets[@]}"; do
-  if gcloud storage buckets describe "gs://${bucket}" &>/dev/null; then
+  if [ -n "${bucket}" ] && [[ "${bucket}" != YOUR_* ]] && gcloud storage buckets describe "gs://${bucket}" &>/dev/null; then
     echo "Deleting Cloud Storage bucket gs://${bucket}..."
-    gcloud storage rm -r "gs://${bucket}" || echo "Warning: failed to delete gs://${bucket}"
+    if ! gcloud storage rm -r "gs://${bucket}"; then
+      delete_failed=true
+      echo "Warning: failed to delete gs://${bucket}" >&2
+    fi
   fi
 done
 
-if gcloud artifacts repositories describe "${AR_REPO}" --location "${REGION}" --project "${PROJECT_ID}" &>/dev/null; then
+if [ -n "${AR_REPO:-}" ] && [[ "${AR_REPO}" != YOUR_* ]] && gcloud artifacts repositories describe "${AR_REPO}" --location "${REGION}" --project "${PROJECT_ID}" &>/dev/null; then
   echo "Deleting Artifact Registry repository ${AR_REPO}..."
-  gcloud artifacts repositories delete "${AR_REPO}" --location "${REGION}" --project "${PROJECT_ID}" --quiet || echo "Warning: failed to delete ${AR_REPO}"
+  if ! gcloud artifacts repositories delete "${AR_REPO}" --location "${REGION}" --project "${PROJECT_ID}" --quiet; then
+    delete_failed=true
+    echo "Warning: failed to delete ${AR_REPO}" >&2
+  fi
 fi
 
 echo "[$(date)] ==================== Removing local files... ===================="
@@ -89,8 +113,8 @@ if [ "${destroy_failed}" = false ]; then
   rm -rf .ghpc "${CLUSTER_NAME}" gcluster "${CLUSTER_NAME}-deployment.yaml"
 fi
 
-if [ "${destroy_failed}" = true ]; then
-  echo "[$(date)] ==================== Cleanup incomplete: gcluster destroy failed. Kept gs://${TF_STATE_BUCKET} and ./${CLUSTER_NAME} ====================" >&2
+if [ "${destroy_failed}" = true ] || [ "${delete_failed}" = true ]; then
+  echo "[$(date)] ==================== Cleanup incomplete: see errors above. ====================" >&2
   exit 1
 fi
 

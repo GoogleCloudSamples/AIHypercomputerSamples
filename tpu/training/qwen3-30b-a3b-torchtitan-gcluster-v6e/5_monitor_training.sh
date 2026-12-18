@@ -19,7 +19,7 @@ set -euo pipefail
 export WORKLOAD_NAME="${WORKLOAD_NAME:-${CLUSTER_NAME}-qwen3}"
 
 echo "[$(date)] ==================== Checking the status of ${WORKLOAD_NAME}... ===================="
-./gcluster job list
+./gcluster job list --cluster "${CLUSTER_NAME}" --project "${PROJECT_ID}" --location "${REGION}"
 
 echo "[$(date)] ==================== Reading training metrics from Cloud Logging... ===================="
 # Wait for the [mfu_benchmark] line, since Cloud Logging can lag behind the job
