@@ -16,6 +16,11 @@
 
 set -euo pipefail
 
+if ! command -v gcloud >/dev/null 2>&1; then
+    echo "Error: gcloud CLI is not installed or not in PATH." >&2
+    exit 1
+fi
+
 CLEANUP_RC=0
 
 # Wait for active GKE ops to avoid HTTP 400 ("incompatible operation") on delete.
