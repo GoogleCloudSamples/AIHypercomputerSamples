@@ -22,7 +22,7 @@ export ZONE="YOUR_ZONE" # for example, us-central1-b
 export CLUSTER_NAME="YOUR_CLUSTER_NAME" # maximum 40 chars; start with a-z; only a-z, 0-9, -
 export HF_TOKEN="YOUR_HF_TOKEN"
 export NODE_POOL_NAME="tpuv6e-pool"
-export VLLM_IMAGE="vllm/vllm-torchtpu:v0.29.0"
+export VLLM_IMAGE="vllm/vllm-torchtpu:v0.29.0@sha256:3976ccc1a69ffd361e0a7d2831fe317f6b685636014f426321a39ae02f8da0dc"
 
 gcloud config set project "${PROJECT_ID}"
 gcloud config set billing/quota_project "${PROJECT_ID}"

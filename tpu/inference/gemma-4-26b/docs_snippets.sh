@@ -16,11 +16,10 @@
 
 # [START hypercomputer_tpu_infer_gemma4_26b_auth]
 gcloud auth login
-gcloud auth application-default login
 # [END hypercomputer_tpu_infer_gemma4_26b_auth]
 
 # [START hypercomputer_tpu_infer_gemma4_26b_download_manifest]
-curl -LO https://raw.githubusercontent.com/GoogleCloudSamples/AIHypercomputerSamples/main/tpu/inference/gemma-4-26b/gemma4-26b-multihost-v6e-2x4.yaml
+curl -fLO https://raw.githubusercontent.com/GoogleCloudSamples/AIHypercomputerSamples/main/tpu/inference/gemma-4-26b/gemma4-26b-multihost-v6e-2x4.yaml
 # [END hypercomputer_tpu_infer_gemma4_26b_download_manifest]
 
 # [START hypercomputer_tpu_infer_gemma4_26b_port_forward]
@@ -28,7 +27,7 @@ kubectl port-forward service/vllm-service 8000:8000
 # [END hypercomputer_tpu_infer_gemma4_26b_port_forward]
 
 # [START hypercomputer_tpu_infer_gemma4_26b_text_request]
-curl http://localhost:8000/v1/chat/completions \
+curl -fsS http://localhost:8000/v1/chat/completions \
     -H "Content-Type: application/json" \
     -d '{
         "model": "google/gemma-4-26B-A4B-it",
@@ -38,7 +37,7 @@ curl http://localhost:8000/v1/chat/completions \
 # [END hypercomputer_tpu_infer_gemma4_26b_text_request]
 
 # [START hypercomputer_tpu_infer_gemma4_26b_image_request]
-curl http://localhost:8000/v1/chat/completions \
+curl -fsS http://localhost:8000/v1/chat/completions \
     -H "Content-Type: application/json" \
     -d '{
         "model": "google/gemma-4-26B-A4B-it",

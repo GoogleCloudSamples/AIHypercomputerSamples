@@ -17,6 +17,7 @@
 set -euo pipefail
 
 : "${VLLM_IMAGE:?VLLM_IMAGE must be set (see 0_env.sh)}"
+: "${ZONE:?ZONE must be set (see 0_env.sh)}"
 
 # Pre-flight: make sure the LWS admission webhooks answer reliably before the
 # real apply. A server-side dry run goes through mutating/validating webhooks
@@ -27,7 +28,7 @@ REQUIRED_SUCCESSES=3
 SUCCESSES=0
 LAST_ERROR=""
 for attempt in $(seq 1 30); do
-  if DRY_RUN_ERR=$(envsubst '$RESERVATION_NAME $ZONE $VLLM_IMAGE' < gemma4-26b-multihost-v6e-2x4.yaml \
+  if DRY_RUN_ERR=$(envsubst '$ZONE $VLLM_IMAGE' < gemma4-26b-multihost-v6e-2x4.yaml \
       | kubectl apply --dry-run=server -f - 2>&1 >/dev/null); then
     SUCCESSES=$((SUCCESSES + 1))
     if [ "${SUCCESSES}" -ge "${REQUIRED_SUCCESSES}" ]; then
@@ -51,22 +52,37 @@ if [ "${SUCCESSES}" -lt "${REQUIRED_SUCCESSES}" ]; then
 fi
 
 # [START hypercomputer_tpu_infer_gemma4_26b_deploy]
-envsubst '$RESERVATION_NAME $ZONE $VLLM_IMAGE' < gemma4-26b-multihost-v6e-2x4.yaml | kubectl apply -f -
+envsubst '$ZONE $VLLM_IMAGE' < gemma4-26b-multihost-v6e-2x4.yaml | kubectl apply -f -
 # [END hypercomputer_tpu_infer_gemma4_26b_deploy]
 
 echo "Deploying the model and tracking progress..."
 # [START hypercomputer_tpu_infer_gemma4_26b_deploy_wait]
-# Stream logs from the InitContainer to monitor model download
-until kubectl get pod -l leaderworkerset.sigs.k8s.io/name=vllm-tpu-gemma4-26b -o jsonpath='{.items[*].status.initContainerStatuses[0].state}' 2>/dev/null | grep -qE "running|terminated"; do
-  sleep 2
-done
-kubectl logs -f -l leaderworkerset.sigs.k8s.io/name=vllm-tpu-gemma4-26b -c prefetch-model --prefix
+(
+  set -euo pipefail
+  # Stream logs from the InitContainer to monitor model download
+  for attempt in $(seq 1 300); do
+    if kubectl get pod -l leaderworkerset.sigs.k8s.io/name=vllm-tpu-gemma4-26b -o jsonpath='{.items[*].status.initContainerStatuses[0].state}' 2>/dev/null | grep -E "running|terminated" >/dev/null; then
+      break
+    fi
+    if [ "${attempt}" -eq 300 ]; then
+      echo "Error: timed out waiting for prefetch-model InitContainer to start." >&2
+      exit 1
+    fi
+    sleep 2
+  done
+  kubectl logs -f -l leaderworkerset.sigs.k8s.io/name=vllm-tpu-gemma4-26b -c prefetch-model --prefix
+  if kubectl get pod -l leaderworkerset.sigs.k8s.io/name=vllm-tpu-gemma4-26b -o jsonpath='{.items[*].status.initContainerStatuses[0].state.terminated.exitCode}' 2>/dev/null | grep -E '(^| )[1-9]' >/dev/null; then
+    echo "Error: prefetch-model InitContainer failed." >&2
+    exit 1
+  fi
 
-# When the pods transition to Running, monitor logs
-kubectl wait --for=jsonpath='{.status.phase}'=Running --timeout=300s \
-  pod -l leaderworkerset.sigs.k8s.io/name=vllm-tpu-gemma4-26b
-kubectl logs -f -l leaderworkerset.sigs.k8s.io/name=vllm-tpu-gemma4-26b --prefix &
-LOG_PID=$!
-kubectl wait --for=condition=Ready --timeout=3600s pod -l role=leader
-kill "${LOG_PID}" 2>/dev/null || true
+  # When the pods transition to Running, monitor logs
+  kubectl wait --for=jsonpath='{.status.phase}'=Running --timeout=300s \
+    pod -l leaderworkerset.sigs.k8s.io/name=vllm-tpu-gemma4-26b
+  kubectl logs -f -l leaderworkerset.sigs.k8s.io/name=vllm-tpu-gemma4-26b --prefix &
+  LOG_PID=$!
+  trap 'kill "${LOG_PID}" 2>/dev/null || true' EXIT INT TERM
+  kubectl wait --for=condition=Ready --timeout=3600s \
+    pod -l leaderworkerset.sigs.k8s.io/name=vllm-tpu-gemma4-26b,role=leader
+)
 # [END hypercomputer_tpu_infer_gemma4_26b_deploy_wait]

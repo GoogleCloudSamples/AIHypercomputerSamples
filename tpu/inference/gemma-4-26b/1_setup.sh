@@ -16,6 +16,11 @@
 
 set -euo pipefail
 
+if [ "${USE_FLEX_START:-false}" != "true" ] && [ "${USE_SPOT:-false}" != "true" ] && \
+   [ -n "${RESERVATION_NAME:-}" ] && [[ "${RESERVATION_NAME}" != YOUR_* && "${RESERVATION_NAME}" != "none" && "${RESERVATION_NAME}" != */* ]]; then
+  gcloud compute reservations describe "${RESERVATION_NAME}" --zone="${ZONE}" --project="${PROJECT_ID}" >/dev/null
+fi
+
 # [START hypercomputer_tpu_infer_gemma4_26b_cluster_create]
 gcloud container clusters create "${CLUSTER_NAME}" \
     --project="${PROJECT_ID}" \
@@ -56,8 +61,8 @@ gcloud container clusters get-credentials "${CLUSTER_NAME}" \
 
 # [START hypercomputer_tpu_infer_gemma4_26b_secret_create]
 kubectl create secret generic hf-secret \
-    --from-literal=hf_api_token="${HF_TOKEN}" \
-    --dry-run=client -o yaml | kubectl apply -f -
+    --from-literal=hf_api_token="${HF_TOKEN:?}" \
+    --dry-run=client -o yaml | kubectl apply --server-side --field-manager=tutorial-setup --force-conflicts -f -
 # [END hypercomputer_tpu_infer_gemma4_26b_secret_create]
 
 echo "Installing LeaderWorkerSet controller..."
@@ -65,15 +70,15 @@ echo "Installing LeaderWorkerSet controller..."
 kubectl apply --server-side -f https://github.com/kubernetes-sigs/lws/releases/download/v1.0.0/manifests.yaml
 echo "Waiting for LWS controller to be ready..."
 kubectl wait --for=condition=Available --timeout=300s deployment/lws-controller-manager -n lws-system
-# [END hypercomputer_tpu_infer_gemma4_26b_lws_install]
-
-echo "Waiting for Konnectivity agent and LWS webhook to be ready..."
-kubectl wait --for=condition=Available --timeout=300s \
-  deployment/konnectivity-agent -n kube-system
 kubectl wait --for=jsonpath='{.webhooks[0].clientConfig.caBundle}' --timeout=300s \
   validatingwebhookconfiguration/lws-validating-webhook-configuration
 kubectl wait --for=jsonpath='{.webhooks[0].clientConfig.caBundle}' --timeout=300s \
   mutatingwebhookconfiguration/lws-mutating-webhook-configuration
+# [END hypercomputer_tpu_infer_gemma4_26b_lws_install]
+
+echo "Waiting for Konnectivity agent to be ready..."
+kubectl wait --for=condition=Available --timeout=300s \
+  deployment/konnectivity-agent -n kube-system
 
 # The LWS controller runs multiple replicas. Each replica starts serving the
 # webhook on :9443 only after kubelet projects the cert Secret into its pod,
