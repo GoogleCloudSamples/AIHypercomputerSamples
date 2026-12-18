@@ -18,8 +18,9 @@
 # containing placeholders like <pod suffix> that shouldn't be executed in CI.
 
 # [START hypercomputer_tpu_tune_gemma4_26b_rl_authenticate]
-gcloud auth login
+gcloud auth login --no-launch-browser
 gcloud auth application-default login --no-launch-browser
+gcloud config set project "${PROJECT:?}"
 gcloud auth application-default set-quota-project "${PROJECT:?}"
 
 gcloud auth configure-docker gcr.io --quiet
@@ -31,24 +32,65 @@ TMP_DIR=$(mktemp -d)
 BLUEPRINT_FILE="${TMP_DIR}/gke-tpu-v6e-advanced.yaml"
 
 cp ./examples/gke-tpu-v6e/gke-tpu-v6e-advanced.yaml "${BLUEPRINT_FILE}"
-
-# Change n2-standard-8 to e2-standard-8 to avoid GCE_STOCKOUT in some regions
-sed -i "s/n2-standard-8/e2-standard-8/" "${BLUEPRINT_FILE}"
-# Pin system node pool to a single zone to avoid cross-zone stockouts
-sed -i '/system_node_pool_machine_type/a \      system_node_pool_zones: [$(vars.zone)]' "${BLUEPRINT_FILE}"
-# Grant the GKE Node Pool Service Account storage.admin access for checkpoint writes
-sed -i "s/- storage.objectViewer/- storage.admin/" "${BLUEPRINT_FILE}"
+python3 - "${BLUEPRINT_FILE}" <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+t = p.read_text().replace("- storage.objectViewer", "- storage.admin").replace(
+    'system_node_pool_machine_type: "n2-standard-8"',
+    'system_node_pool_machine_type: "e2-standard-8"',
+)
+if "system_node_pool_zones:" not in t:
+    needle = '      system_node_pool_machine_type: "e2-standard-8"\n'
+    if needle not in t:
+        raise SystemExit("Error: system_node_pool_machine_type line not found")
+    t = t.replace(needle, needle + "      system_node_pool_zones: [$(vars.zone)]\n", 1)
+p.write_text(t)
+PY
 
 ./gcluster deploy "${BLUEPRINT_FILE}" \
-    --vars "project_id=${PROJECT:?},deployment_name=${CLUSTER_NAME:?},region=${REGION:?},zone=${ZONE:?},num_slices=${CLUSTER_NODEPOOL_COUNT:?},tpu_topology=${TOPOLOGY:?},authorized_cidr=0.0.0.0/0,reservation=${RESERVATION:-}" \
+    --vars "project_id=${PROJECT:?},deployment_name=${CLUSTER_NAME:?},region=${REGION:?},zone=${ZONE:?},num_slices=${CLUSTER_NODEPOOL_COUNT:?},tpu_topology=${TOPOLOGY:?},authorized_cidr=${AUTHORIZED_CIDR:-0.0.0.0/0},reservation=${RESERVATION:-}" \
+    --download-dependencies \
     -l IGNORE --auto-approve -w
 # [END hypercomputer_tpu_tune_gemma4_26b_rl_create_cluster]
 
 # [START hypercomputer_tpu_tune_gemma4_26b_rl_configure_defaults]
-# Configure gcluster Defaults
+gcloud container clusters get-credentials "${CLUSTER_NAME:?}" --location="${REGION:?}" --project="${PROJECT:?}"
 ./gcluster job config set project "${PROJECT:?}"
 ./gcluster job config set cluster "${CLUSTER_NAME:?}"
 ./gcluster job config set location "${REGION:?}"
+kubectl create secret generic hf-secret \
+  --from-literal=hf_api_token="${HF_TOKEN:?}" \
+  --dry-run=client -o yaml | \
+  kubectl apply --server-side --field-manager=tutorial-setup --force-conflicts -f -
+./gcluster job gke-template-extract --output-dir=./gke-templates --overwrite
+python3 - ./gke-templates <<'PY'
+import pathlib, sys
+tdir = pathlib.Path(sys.argv[1])
+def secret_env(pad):
+    return "".join(pad + ln + "\n" for ln in (
+        "- name: HF_TOKEN", "  valueFrom:", "    secretKeyRef:", "      name: hf-secret", "      key: hf_api_token"
+    ))
+js_p = tdir / "jobset.tmpl"
+js = js_p.read_text()
+if "name: hf-secret" not in js:
+    ob = "                {" "{- if or $.Env (and $.Verbose (or $.IsTPU $.IsGPU)) }}\n                env:\n"
+    ot = "                {" "{- end }}\n                {" "{- end }}\n                {" "{- end }}\n{" "{- if $.VolumeMountsYAML }}"
+    if ob not in js or ot not in js:
+        raise SystemExit("Error: expected env block not found in jobset.tmpl")
+    js = js.replace(ob, "                env:\n" + secret_env("                "), 1).replace(
+        ot, "                {" "{- end }}\n                {" "{- end }}\n{" "{- if $.VolumeMountsYAML }}", 1
+    )
+    js_p.write_text(js)
+pw_p = tdir / "pathways_jobset.tmpl"
+pw = pw_p.read_text()
+if "name: hf-secret" not in pw:
+    wc = pw.find("- name: workload-container")
+    idx = pw.find("              - name: PATHWAYS_HEAD\n", wc) if wc != -1 else -1
+    if idx == -1:
+        raise SystemExit("Error: PATHWAYS_HEAD env not found in pathways_jobset.tmpl")
+    pw = pw[:idx] + secret_env("              ") + pw[idx:]
+    pw_p.write_text(pw)
+PY
 # [END hypercomputer_tpu_tune_gemma4_26b_rl_configure_defaults]
 
 # [START hypercomputer_tpu_tune_gemma4_26b_rl_convert_model_logs]
@@ -60,7 +102,7 @@ sed -i "s/- storage.objectViewer/- storage.admin/" "${BLUEPRINT_FILE}"
 # [END hypercomputer_tpu_tune_gemma4_26b_rl_convert_model_logs]
 
 # [START hypercomputer_tpu_tune_gemma4_26b_rl_verify_converted_model]
-gcloud storage ls "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/max-text-format/"
+gcloud storage ls -r "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/max-text-format/"
 # [END hypercomputer_tpu_tune_gemma4_26b_rl_verify_converted_model]
 
 # [START hypercomputer_tpu_tune_gemma4_26b_rl_train_logs_v2]
@@ -72,19 +114,20 @@ gcloud container clusters get-credentials "${CLUSTER_NAME:?}" \
   --location="${REGION:?}" \
   --project="${PROJECT:?}"
 
-# Wait for the Pathways head pod to be ready before streaming logs
+for _ in $(seq 1 120); do
+  kubectl get pods -l "jobset.sigs.k8s.io/jobset-name=${RL_JOB_NAME:?},jobset.sigs.k8s.io/replicatedjob-name=pathways-head" -o name | grep -q . && break
+  sleep 5
+done
 kubectl wait --for=condition=Ready pod \
-    -l job-name=gemma4-training-pathways-head-0 \
+    -l "jobset.sigs.k8s.io/jobset-name=${RL_JOB_NAME:?},jobset.sigs.k8s.io/replicatedjob-name=pathways-head" \
     --timeout=600s
-
-# Stream training logs (runs for NUM_BATCHES steps, 50 by default; wait for "Post RL Training: ... mean_reward=..." and job status Succeeded before converting to Hugging Face)
 kubectl logs -f \
-    -l job-name=gemma4-training-pathways-head-0 \
+    -l "jobset.sigs.k8s.io/jobset-name=${RL_JOB_NAME:?},jobset.sigs.k8s.io/replicatedjob-name=pathways-head" \
     -c workload-container
 # [END hypercomputer_tpu_tune_gemma4_26b_rl_train_logs_v2]
 
 # [START hypercomputer_tpu_tune_gemma4_26b_rl_verify_training_checkpoints]
-gcloud storage ls "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/trained/rl/checkpoints/actor/"
+gcloud storage ls -r "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/trained/${RUN_NAME:?}/checkpoints/actor/"
 # [END hypercomputer_tpu_tune_gemma4_26b_rl_verify_training_checkpoints]
 
 # [START hypercomputer_tpu_tune_gemma4_26b_rl_convert_hf_logs]
@@ -93,18 +136,14 @@ gcloud storage ls "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/trained/rl/checkpoints/a
 
 # Check progress of the job (--main-only targets the coordinator pod (Job Index 0, Pod Index 0) to avoid duplicate logs from other workers)
 ./gcluster job logs gemma4-mt-to-hf --main-only -f
-
-# The trained model is now available in gs://${GCS_BUCKET}/${MODEL_NAME}/hf-trained/
 # [END hypercomputer_tpu_tune_gemma4_26b_rl_convert_hf_logs]
 
 # [START hypercomputer_tpu_tune_gemma4_26b_rl_verify_hf_weights]
-gcloud storage ls -l --readable-sizes "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/hf-trained/"
+gcloud storage ls -r -l --readable-sizes "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/hf-trained/${RUN_NAME:?}/"
 # [END hypercomputer_tpu_tune_gemma4_26b_rl_verify_hf_weights]
 
 # [START hypercomputer_tpu_tune_gemma4_26b_rl_cleanup_storage_v2]
-./gcluster destroy "${CLUSTER_NAME:?}" --robust --auto-approve
-gcloud storage rm -r "gs://${GCS_BUCKET:?}"
-
-# To delete the local deployment folder
-rm -rf .ghpc "${CLUSTER_NAME:?}"
+./gcluster destroy "${CLUSTER_NAME:?}" --robust --auto-approve && \
+  gcloud storage rm -r "gs://${GCS_BUCKET:?}" && \
+  rm -rf .ghpc "${CLUSTER_NAME:?}" gke-templates
 # [END hypercomputer_tpu_tune_gemma4_26b_rl_cleanup_storage_v2]

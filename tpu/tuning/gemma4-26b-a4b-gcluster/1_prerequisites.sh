@@ -27,9 +27,15 @@ case "$(uname -s)-$(uname -m)" in
   *) BUNDLE=""; echo "Unsupported platform: $(uname -s)-$(uname -m)" >&2 ;;
 esac
 mkdir -p cluster-toolkit
-curl -fsSL "https://github.com/GoogleCloudPlatform/cluster-toolkit/releases/download/${CLUSTER_TOOLKIT_VERSION:?}/${BUNDLE:?}" \
+curl -fsSL --retry 5 "https://github.com/GoogleCloudPlatform/cluster-toolkit/releases/download/${CLUSTER_TOOLKIT_VERSION:?}/${BUNDLE:?}" \
   | tar -xz -C cluster-toolkit
 cd cluster-toolkit
+./gcluster --version
+curl -fsSL --retry 3 -H "Authorization: Bearer ${HF_TOKEN:?}" "https://huggingface.co/api/whoami-v2" >/dev/null
+if [ "${USE_FLEX_START:-false}" != "true" ] && [ "${USE_SPOT:-false}" != "true" ] && \
+   [ -n "${RESERVATION:-}" ] && [[ "${RESERVATION}" != YOUR_* && "${RESERVATION}" != "none" && "${RESERVATION}" != */* ]]; then
+  gcloud compute reservations describe "${RESERVATION}" --zone="${ZONE:?}" --project="${PROJECT:?}" >/dev/null
+fi
 # [END hypercomputer_tpu_tune_gemma4_26b_rl_install_dependencies_v2]
 cp -r gcluster examples community ..
 echo "[$(date)] ==================== Prerequisites Installed ===================="

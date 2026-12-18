@@ -16,6 +16,7 @@
 
 
 set -uo pipefail
+ERR=0
 
 echo "[$(date)] ==================== Discovering Cluster Metadata ===================="
 # Discover the unique cluster hash to safely target cluster-specific ANP resources
@@ -33,7 +34,7 @@ if [ -z "${CLUSTER_HASH}" ] && [ -f "${CLUSTER_NAME}/primary/terraform.tfstate" 
 fi
 
 cleanup_extra_firewalls() {
-  local filter="network:${CLUSTER_NAME}-net-0"
+  local filter="network~/${CLUSTER_NAME:?}-net-0$"
   if [ -n "${CLUSTER_HASH}" ]; then
     filter="${filter} OR network ~ gke-anp-${CLUSTER_HASH} OR name ~ ${CLUSTER_HASH}"
   fi
@@ -51,14 +52,16 @@ cleanup_extra_firewalls() {
 cleanup_extra_firewalls
 
 echo "[$(date)] ==================== Destroying Cluster... ===================="
-./gcluster destroy ${CLUSTER_NAME} --auto-approve || true
+if [ -x "./gcluster" ] && [ -d "${CLUSTER_NAME:?}" ]; then
+  ./gcluster destroy "${CLUSTER_NAME}" --robust --auto-approve || true
+fi
 
 # Fallback: force delete GKE cluster via gcloud if gcluster/Terraform failed to destroy it
 for loc in "${ZONE}" "${REGION}"; do
   if gcloud container clusters describe "${CLUSTER_NAME}" --location="${loc}" --project="${PROJECT}" &>/dev/null; then
     echo "Cluster still exists in ${loc} after gcluster destroy. Cleaning up firewall rules and force deleting GKE cluster via gcloud..."
     cleanup_extra_firewalls
-    gcloud container clusters delete "${CLUSTER_NAME}" --location="${loc}" --project="${PROJECT}" --quiet || true
+    gcloud container clusters delete "${CLUSTER_NAME}" --location="${loc}" --project="${PROJECT}" --quiet || ERR=1
   fi
 done
 
@@ -83,9 +86,12 @@ fi
 
 if gcloud compute networks subnets describe "${CLUSTER_NAME}-sub-0" --region="${REGION}" --project="${PROJECT}" &>/dev/null; then
   echo "Cleaning up dangling subnet..."
-  for _ in 1 2 3; do
-    gcloud compute networks subnets delete "${CLUSTER_NAME}-sub-0" --region="${REGION}" --project="${PROJECT}" --quiet 2>/dev/null && break || sleep 5
+  subnet_ok=0
+  for _ in 1 2 3 4 5 6; do
+    if gcloud compute networks subnets delete "${CLUSTER_NAME}-sub-0" --region="${REGION}" --project="${PROJECT}" --quiet; then subnet_ok=1; break; fi
+    sleep 10
   done
+  [ "${subnet_ok}" -eq 1 ] || ERR=1
 fi
 
 # Fallback: clean up dangling NAT static IP addresses
@@ -95,34 +101,59 @@ if [ -n "$ips" ]; then
   echo "$ips" | xargs -r gcloud compute addresses delete --region="${REGION}" --project="${PROJECT}" --quiet 2>/dev/null || true
 fi
 
-for _ in 1 2 3; do
-  if gcloud compute networks describe "${CLUSTER_NAME}-net-0" --project="${PROJECT}" &>/dev/null; then
-    echo "Cleaning up dangling firewall rules and VPC network..."
-    cleanup_extra_firewalls
-    gcloud compute networks delete "${CLUSTER_NAME}-net-0" --project="${PROJECT}" --quiet 2>/dev/null && break || sleep 5
-  else
-    break
-  fi
-done
+if gcloud compute networks describe "${CLUSTER_NAME}-net-0" --project="${PROJECT}" &>/dev/null; then
+  echo "Cleaning up dangling firewall rules and VPC network..."
+  cleanup_extra_firewalls
+  vpc_ok=0
+  for _ in 1 2 3 4 5 6; do
+    if gcloud compute networks delete "${CLUSTER_NAME}-net-0" --project="${PROJECT}" --quiet; then vpc_ok=1; break; fi
+    sleep 10
+  done
+  [ "${vpc_ok}" -eq 1 ] || ERR=1
+fi
 
 echo "[$(date)] ==================== Cleaning up dangling Service Accounts... ===================="
 WL_SA="${CLUSTER_NAME}-gke-wl-sa@${PROJECT}.iam.gserviceaccount.com"
 if gcloud iam service-accounts describe "${WL_SA}" --project="${PROJECT}" &>/dev/null; then
   echo "Deleting dangling workload service account ${WL_SA}..."
-  gcloud iam service-accounts delete "${WL_SA}" --project="${PROJECT}" --quiet || true
+  gcloud iam service-accounts delete "${WL_SA}" --project="${PROJECT}" --quiet || ERR=1
 fi
 
 NP_SA="${CLUSTER_NAME}-gke-np-sa@${PROJECT}.iam.gserviceaccount.com"
 if gcloud iam service-accounts describe "${NP_SA}" --project="${PROJECT}" &>/dev/null; then
   echo "Deleting dangling node pool service account ${NP_SA}..."
-  gcloud iam service-accounts delete "${NP_SA}" --project="${PROJECT}" --quiet || true
+  gcloud iam service-accounts delete "${NP_SA}" --project="${PROJECT}" --quiet || ERR=1
 fi
 
 echo "[$(date)] ==================== Deleting storage and artifacts... ===================="
-for bucket in $(gcloud storage buckets list --project="${PROJECT}" --format="value(name)" 2>/dev/null | grep -E "^(training-data|checkpoint-data)-${CLUSTER_NAME}-|^${GCS_BUCKET:-NONE}$" || true); do
-  echo "Deleting Cloud Storage bucket gs://${bucket}..."
-  gcloud storage rm -r "gs://${bucket}" || echo "Warning: Failed to delete bucket gs://${bucket}"
-done
+BUCKET_REGEX="^(training-data|checkpoint-data)-${CLUSTER_NAME}-"
+case "${GCS_BUCKET:-}" in ""|YOUR_*) ;; *) BUCKET_REGEX="${BUCKET_REGEX}|^${GCS_BUCKET}$" ;; esac
+if all_buckets="$(gcloud storage buckets list --project="${PROJECT}" --format="value(name)")"; then
+  buckets="$(printf '%s\n' "${all_buckets}" | grep -E "${BUCKET_REGEX}" || true)"
+  if [ -n "${buckets}" ]; then
+    while IFS= read -r bucket; do
+      [ -n "${bucket}" ] || continue
+      echo "Deleting Cloud Storage bucket gs://${bucket}..."
+      gcloud storage rm -r "gs://${bucket}" || ERR=1
+    done <<EOF
+${buckets}
+EOF
+  fi
+else
+  ERR=1
+fi
 
-rm -rf .ghpc "${CLUSTER_NAME}" gcluster examples community cluster-toolkit gcluster_bundle_linux_amd64.tgz
-echo "[$(date)] ==================== Resources cleaned up. ===================="
+CLUSTER_REMAINS=0
+for loc in "${ZONE}" "${REGION}"; do
+  if gcloud container clusters describe "${CLUSTER_NAME}" --location="${loc}" --project="${PROJECT}" &>/dev/null; then
+    CLUSTER_REMAINS=1
+    echo "WARNING: Cluster ${CLUSTER_NAME} still exists in ${loc}; preserving ./${CLUSTER_NAME} and .ghpc." >&2
+  fi
+done
+if [ "${CLUSTER_REMAINS}" -eq 0 ]; then
+  rm -rf .ghpc "${CLUSTER_NAME}" gcluster examples community cluster-toolkit gke-templates gcluster_bundle_linux_amd64.tgz .run_name
+else
+  ERR=1
+fi
+echo "[$(date)] ==================== Resources cleaned up (exit=${ERR}). ===================="
+exit "${ERR}"

@@ -24,10 +24,20 @@ TMP_DIR=$(mktemp -d)
 BLUEPRINT_FILE="${TMP_DIR}/gke-tpu-v6e-advanced.yaml"
 
 cp ./examples/gke-tpu-v6e/gke-tpu-v6e-advanced.yaml "${BLUEPRINT_FILE}"
-sed -i "s/n2-standard-8/e2-standard-8/" "${BLUEPRINT_FILE}"
-sed -i '/system_node_pool_machine_type/a \      system_node_pool_zones: [$(vars.zone)]' "${BLUEPRINT_FILE}"
-# Grant the GKE Node Pool Service Account storage.admin access for checkpoint writes
-sed -i "s/- storage.objectViewer/- storage.admin/" "${BLUEPRINT_FILE}"
+python3 - "${BLUEPRINT_FILE}" <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+t = p.read_text().replace("- storage.objectViewer", "- storage.admin").replace(
+    'system_node_pool_machine_type: "n2-standard-8"',
+    'system_node_pool_machine_type: "e2-standard-8"',
+)
+if "system_node_pool_zones:" not in t:
+    needle = '      system_node_pool_machine_type: "e2-standard-8"\n'
+    if needle not in t:
+        raise SystemExit("Error: system_node_pool_machine_type line not found")
+    t = t.replace(needle, needle + "      system_node_pool_zones: [$(vars.zone)]\n", 1)
+p.write_text(t)
+PY
 
 echo "[$(date)] ==================== Configuring IAM for default Compute SA... ===================="
 # Ensure Compute API is enabled so the default Compute Service Account exists
@@ -44,7 +54,7 @@ done
 
 echo "[$(date)] ==================== Deploying cluster with gcluster... ===================="
 ./gcluster deploy "${BLUEPRINT_FILE}" \
-    --vars "project_id=${PROJECT:?},deployment_name=${CLUSTER_NAME:?},region=${REGION:?},zone=${ZONE:?},num_slices=${CLUSTER_NODEPOOL_COUNT:?},tpu_topology=${TOPOLOGY:?},authorized_cidr=0.0.0.0/0,reservation=${RESERVATION:-}" \
+    --vars "project_id=${PROJECT:?},deployment_name=${CLUSTER_NAME:?},region=${REGION:?},zone=${ZONE:?},num_slices=${CLUSTER_NODEPOOL_COUNT:?},tpu_topology=${TOPOLOGY:?},authorized_cidr=${AUTHORIZED_CIDR:-0.0.0.0/0},reservation=${RESERVATION:-}" \
     --download-dependencies \
     -l IGNORE --auto-approve -w
 
@@ -55,6 +65,41 @@ gcloud container clusters get-credentials "${CLUSTER_NAME:?}" --location="${REGI
 ./gcluster job config set project "${PROJECT:?}"
 ./gcluster job config set cluster "${CLUSTER_NAME:?}"
 ./gcluster job config set location "${REGION:?}"
+
+# Store Hugging Face token in a Kubernetes Secret and patch gcluster templates
+kubectl create secret generic hf-secret \
+  --from-literal=hf_api_token="${HF_TOKEN:?}" \
+  --dry-run=client -o yaml | \
+  kubectl apply --server-side --field-manager=tutorial-setup --force-conflicts -f -
+./gcluster job gke-template-extract --output-dir=./gke-templates --overwrite
+python3 - ./gke-templates <<'PY'
+import pathlib, sys
+tdir = pathlib.Path(sys.argv[1])
+def secret_env(pad):
+    return "".join(pad + ln + "\n" for ln in (
+        "- name: HF_TOKEN", "  valueFrom:", "    secretKeyRef:", "      name: hf-secret", "      key: hf_api_token"
+    ))
+js_p = tdir / "jobset.tmpl"
+js = js_p.read_text()
+if "name: hf-secret" not in js:
+    ob = "                {" "{- if or $.Env (and $.Verbose (or $.IsTPU $.IsGPU)) }}\n                env:\n"
+    ot = "                {" "{- end }}\n                {" "{- end }}\n                {" "{- end }}\n{" "{- if $.VolumeMountsYAML }}"
+    if ob not in js or ot not in js:
+        raise SystemExit("Error: expected env block not found in jobset.tmpl")
+    js = js.replace(ob, "                env:\n" + secret_env("                "), 1).replace(
+        ot, "                {" "{- end }}\n                {" "{- end }}\n{" "{- if $.VolumeMountsYAML }}", 1
+    )
+    js_p.write_text(js)
+pw_p = tdir / "pathways_jobset.tmpl"
+pw = pw_p.read_text()
+if "name: hf-secret" not in pw:
+    wc = pw.find("- name: workload-container")
+    idx = pw.find("              - name: PATHWAYS_HEAD\n", wc) if wc != -1 else -1
+    if idx == -1:
+        raise SystemExit("Error: PATHWAYS_HEAD env not found in pathways_jobset.tmpl")
+    pw = pw[:idx] + secret_env("              ") + pw[idx:]
+    pw_p.write_text(pw)
+PY
 
 # Configure docker and IAM for the service accounts created by cluster-toolkit
 gcloud auth configure-docker gcr.io --quiet
