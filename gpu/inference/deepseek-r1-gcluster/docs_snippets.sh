@@ -126,6 +126,6 @@ curl -fsS http://localhost:8080/v1/chat/completions \
 
 # [START hypercomputer_gpu_infer_deepseek_r1_verify_cleanup]
 gcloud container clusters list --project="${PROJECT_ID:?}" --filter="name=${CLUSTER_NAME:?}"
-gcloud storage buckets list --project="${PROJECT_ID:?}" --filter="name~^(${MODEL_BUCKET:?}|${TERRAFORM_BUCKET:?})$"
+gcloud storage buckets list --project="${PROJECT_ID:?}" --filter="name~'^(${MODEL_BUCKET:?}|${TERRAFORM_BUCKET:?})$'"
 gcloud compute networks list --project="${PROJECT_ID:?}" --filter="name~^${CLUSTER_NAME:?}-net-0$"
 # [END hypercomputer_gpu_infer_deepseek_r1_verify_cleanup]
