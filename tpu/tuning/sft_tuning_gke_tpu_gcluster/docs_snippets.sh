@@ -23,24 +23,32 @@ cp examples/gke-tpu-v6e/gke-tpu-v6e-advanced.yaml tmp/
 # [END hypercomputer_tpu_sft_gcluster_copy_blueprint]
 
 # [START hypercomputer_tpu_sft_gcluster_update_blueprint]
-# Grant the GKE Node Pool Service Account storage.admin access for checkpoint writes
-sed -i "s/- storage.objectViewer/- storage.admin/" tmp/gke-tpu-v6e-advanced.yaml
-# Change n2-standard-8 to e2-standard-8 to avoid GCE_STOCKOUT in some regions
-sed -i "s/n2-standard-8/e2-standard-8/" tmp/gke-tpu-v6e-advanced.yaml
-# Pin system node pool to a single zone to avoid cross-zone stockouts
-sed -i '/system_node_pool_machine_type/a \      system_node_pool_zones: [$(vars.zone)]' tmp/gke-tpu-v6e-advanced.yaml
+python3 - tmp/gke-tpu-v6e-advanced.yaml <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+t = p.read_text().replace("- storage.objectViewer", "- storage.admin").replace(
+    'system_node_pool_machine_type: "n2-standard-8"',
+    'system_node_pool_machine_type: "e2-standard-8"',
+)
+if "system_node_pool_zones:" not in t:
+    needle = '      system_node_pool_machine_type: "e2-standard-8"\n'
+    if needle not in t:
+        raise SystemExit("Error: system_node_pool_machine_type line not found")
+    t = t.replace(needle, needle + "      system_node_pool_zones: [$(vars.zone)]\n", 1)
+p.write_text(t)
+PY
 # [END hypercomputer_tpu_sft_gcluster_update_blueprint]
 
 # [START hypercomputer_tpu_sft_gcluster_create_cluster]
 ./gcluster deploy tmp/gke-tpu-v6e-advanced.yaml \
-    --vars "project_id=${PROJECT:?},deployment_name=${CLUSTER_NAME:?},region=${REGION:?},zone=${ZONE:?},num_slices=1,tpu_topology=4x8,authorized_cidr=0.0.0.0/0,reservation=${RESERVATION:-}" \
+    --vars "project_id=${PROJECT:?},deployment_name=${CLUSTER_NAME:?},region=${REGION:?},zone=${ZONE:?},num_slices=1,tpu_topology=4x8,authorized_cidr=${AUTHORIZED_CIDR:-0.0.0.0/0},reservation=${RESERVATION:-}" \
     --download-dependencies \
     -l IGNORE \
     --auto-approve -w
 # [END hypercomputer_tpu_sft_gcluster_create_cluster]
 
 # [START hypercomputer_tpu_sft_gcluster_configure_auth]
-gcloud auth login
+gcloud auth login --no-launch-browser
 gcloud auth application-default login --no-launch-browser
 gcloud config set project "${PROJECT:?}"
 gcloud auth application-default set-quota-project "${PROJECT:?}"
@@ -50,10 +58,34 @@ gcloud auth configure-docker "${REGION:?}-docker.pkg.dev" --quiet
 # [END hypercomputer_tpu_sft_gcluster_configure_auth]
 
 # [START hypercomputer_tpu_sft_gcluster_configure_defaults]
-# Configure gcluster Defaults
+gcloud container clusters get-credentials "${CLUSTER_NAME:?}" --location="${REGION:?}" --project="${PROJECT:?}"
 ./gcluster job config set project "${PROJECT:?}"
 ./gcluster job config set cluster "${CLUSTER_NAME:?}"
 ./gcluster job config set location "${REGION:?}"
+kubectl create secret generic hf-secret \
+  --from-literal=hf_api_token="${HF_TOKEN:?}" \
+  --dry-run=client -o yaml | \
+  kubectl apply --server-side --field-manager=tutorial-setup --force-conflicts -f -
+./gcluster job gke-template-extract --output-dir=./gke-templates --overwrite
+python3 - ./gke-templates <<'PY'
+import pathlib, sys
+tdir = pathlib.Path(sys.argv[1])
+def secret_env(pad):
+    return "".join(pad + ln + "\n" for ln in (
+        "- name: HF_TOKEN", "  valueFrom:", "    secretKeyRef:", "      name: hf-secret", "      key: hf_api_token"
+    ))
+js_p = tdir / "jobset.tmpl"
+js = js_p.read_text()
+if "name: hf-secret" not in js:
+    ob = "                {" "{- if or $.Env (and $.Verbose (or $.IsTPU $.IsGPU)) }}\n                env:\n"
+    ot = "                {" "{- end }}\n                {" "{- end }}\n                {" "{- end }}\n{" "{- if $.VolumeMountsYAML }}"
+    if ob not in js or ot not in js:
+        raise SystemExit("Error: expected env block not found in jobset.tmpl")
+    js = js.replace(ob, "                env:\n" + secret_env("                "), 1).replace(
+        ot, "                {" "{- end }}\n                {" "{- end }}\n{" "{- if $.VolumeMountsYAML }}", 1
+    )
+    js_p.write_text(js)
+PY
 # [END hypercomputer_tpu_sft_gcluster_configure_defaults]
 
 # [START hypercomputer_tpu_sft_gcluster_convert_model_logs]
@@ -65,7 +97,7 @@ gcloud auth configure-docker "${REGION:?}-docker.pkg.dev" --quiet
 # [END hypercomputer_tpu_sft_gcluster_convert_model_logs]
 
 # [START hypercomputer_tpu_sft_gcluster_verify_converted_model]
-gcloud storage ls "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/max-text-format/"
+gcloud storage ls -r "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/max-text-format/"
 # [END hypercomputer_tpu_sft_gcluster_verify_converted_model]
 
 # [START hypercomputer_tpu_sft_gcluster_train_logs]
@@ -73,11 +105,11 @@ gcloud storage ls "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/max-text-format/"
 ./gcluster job list
 
 # Check progress of the job (--main-only targets the coordinator pod (Job Index 0, Pod Index 0) to avoid duplicate logs from other workers)
-./gcluster job logs sft --main-only -f
+./gcluster job logs "${SFT_JOB_NAME:?}" --main-only -f
 # [END hypercomputer_tpu_sft_gcluster_train_logs]
 
 # [START hypercomputer_tpu_sft_gcluster_verify_training_checkpoints]
-gcloud storage ls "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/trained/sft/checkpoints/${STEPS:?}/model_params/"
+gcloud storage ls -r "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/trained/${RUN_NAME:?}/checkpoints/${STEPS:?}/model_params/"
 # [END hypercomputer_tpu_sft_gcluster_verify_training_checkpoints]
 
 # [START hypercomputer_tpu_sft_gcluster_convert_hf_logs]
@@ -86,18 +118,14 @@ gcloud storage ls "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/trained/sft/checkpoints/
 
 # Check progress of the job (--main-only targets the coordinator pod (Job Index 0, Pod Index 0) to avoid duplicate logs from other workers)
 ./gcluster job logs mt-to-hf --main-only -f
-
-# The trained model is now available in gs://${GCS_BUCKET}/${MODEL_NAME}/hf-trained/ 
 # [END hypercomputer_tpu_sft_gcluster_convert_hf_logs]
 
 # [START hypercomputer_tpu_sft_gcluster_verify_hf_weights]
-gcloud storage ls -l --readable-sizes "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/hf-trained/"
+gcloud storage ls -r -l --readable-sizes "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/hf-trained/${RUN_NAME:?}/"
 # [END hypercomputer_tpu_sft_gcluster_verify_hf_weights]
 
 # [START hypercomputer_tpu_sft_gcluster_cleanup_storage_v2]
-./gcluster destroy "${CLUSTER_NAME:?}" --robust --auto-approve
-gcloud storage rm -r "gs://${GCS_BUCKET:?}"
-
-# To delete the local deployment folder and staged blueprint
-rm -rf .ghpc "${CLUSTER_NAME:?}" tmp
+./gcluster destroy "${CLUSTER_NAME:?}" --robust --auto-approve && \
+  gcloud storage rm -r "gs://${GCS_BUCKET:?}" && \
+  rm -rf .ghpc "${CLUSTER_NAME:?}" tmp gke-templates
 # [END hypercomputer_tpu_sft_gcluster_cleanup_storage_v2]

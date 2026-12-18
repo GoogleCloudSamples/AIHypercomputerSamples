@@ -16,6 +16,9 @@
 
 set -euo pipefail
 
+gcloud config set project "${PROJECT:?}"
+gcloud auth application-default set-quota-project "${PROJECT:?}" || true
+
 echo "[$(date)] ==================== Installing Prerequisites ===================="
 # [START hypercomputer_tpu_sft_gcluster_install_dependencies_v2]
 case "$(uname -s)-$(uname -m)" in
@@ -31,6 +34,12 @@ curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o "${BUNDLE:?}" \
 tar -xzf "${BUNDLE}" -C cluster-toolkit
 rm -f "${BUNDLE}"
 cd cluster-toolkit
+./gcluster --version
+curl -fsSL --retry 3 -H "Authorization: Bearer ${HF_TOKEN:?}" "https://huggingface.co/api/whoami-v2" >/dev/null
+if [ "${USE_FLEX_START:-false}" != "true" ] && [ "${USE_SPOT:-false}" != "true" ] && \
+   [ -n "${RESERVATION:-}" ] && [[ "${RESERVATION}" != YOUR_* && "${RESERVATION}" != "none" && "${RESERVATION}" != */* ]]; then
+  gcloud compute reservations describe "${RESERVATION}" --zone="${ZONE:?}" --project="${PROJECT:?}" >/dev/null
+fi
 # [END hypercomputer_tpu_sft_gcluster_install_dependencies_v2]
 cp -r gcluster examples community ..
 

@@ -22,14 +22,20 @@ cp examples/gke-tpu-v6e/gke-tpu-v6e-advanced.yaml tmp/gke-tpu-v6e-advanced.yaml
 echo "[$(date)] ==================== Blueprint workspace prepared ====================="
 
 echo "[$(date)] ==================== Configuring blueprint... ===================="
-# Grant the GKE Node Pool Service Account storage.admin access to resolve the GCS bucket not found error
-sed -i "s/- storage.objectViewer/- storage.admin/" tmp/gke-tpu-v6e-advanced.yaml
-
-# Change n2-standard-8 to e2-standard-8 to avoid GCE_STOCKOUT in some regions
-sed -i "s/n2-standard-8/e2-standard-8/" tmp/gke-tpu-v6e-advanced.yaml
-
-# Pin system node pool to a single zone to avoid cross-zone stockouts
-sed -i '/system_node_pool_machine_type/a \      system_node_pool_zones: [$(vars.zone)]' tmp/gke-tpu-v6e-advanced.yaml
+python3 - tmp/gke-tpu-v6e-advanced.yaml <<'PY'
+import pathlib, sys
+p = pathlib.Path(sys.argv[1])
+t = p.read_text().replace("- storage.objectViewer", "- storage.admin").replace(
+    'system_node_pool_machine_type: "n2-standard-8"',
+    'system_node_pool_machine_type: "e2-standard-8"',
+)
+if "system_node_pool_zones:" not in t:
+    needle = '      system_node_pool_machine_type: "e2-standard-8"\n'
+    if needle not in t:
+        raise SystemExit("Error: system_node_pool_machine_type line not found")
+    t = t.replace(needle, needle + "      system_node_pool_zones: [$(vars.zone)]\n", 1)
+p.write_text(t)
+PY
 
 echo "[$(date)] ==================== Configuring IAM for default Compute SA... ===================="
 gcloud services enable compute.googleapis.com --project="${PROJECT:?}"
@@ -65,7 +71,7 @@ done
 
 echo "[$(date)] ==================== Deploying cluster with gcluster... ===================="
 ./gcluster deploy tmp/gke-tpu-v6e-advanced.yaml \
-    --vars "project_id=${PROJECT:?},deployment_name=${CLUSTER_NAME:?},region=${REGION:?},zone=${ZONE:?},num_slices=1,tpu_topology=4x8,authorized_cidr=0.0.0.0/0,reservation=${RESERVATION:-}" \
+    --vars "project_id=${PROJECT:?},deployment_name=${CLUSTER_NAME:?},region=${REGION:?},zone=${ZONE:?},num_slices=1,tpu_topology=4x8,authorized_cidr=${AUTHORIZED_CIDR:-0.0.0.0/0},reservation=${RESERVATION:-}" \
     --download-dependencies \
     -l IGNORE \
     --auto-approve -w
@@ -78,13 +84,39 @@ gcloud container clusters get-credentials "${CLUSTER_NAME:?}" --location="${REGI
 ./gcluster job config set cluster "${CLUSTER_NAME:?}"
 ./gcluster job config set location "${REGION:?}"
 
+# Store Hugging Face token in a Kubernetes Secret and patch gcluster template
+kubectl create secret generic hf-secret \
+  --from-literal=hf_api_token="${HF_TOKEN:?}" \
+  --dry-run=client -o yaml | \
+  kubectl apply --server-side --field-manager=tutorial-setup --force-conflicts -f -
+./gcluster job gke-template-extract --output-dir=./gke-templates --overwrite
+python3 - ./gke-templates <<'PY'
+import pathlib, sys
+tdir = pathlib.Path(sys.argv[1])
+def secret_env(pad):
+    return "".join(pad + ln + "\n" for ln in (
+        "- name: HF_TOKEN", "  valueFrom:", "    secretKeyRef:", "      name: hf-secret", "      key: hf_api_token"
+    ))
+js_p = tdir / "jobset.tmpl"
+js = js_p.read_text()
+if "name: hf-secret" not in js:
+    ob = "                {" "{- if or $.Env (and $.Verbose (or $.IsTPU $.IsGPU)) }}\n                env:\n"
+    ot = "                {" "{- end }}\n                {" "{- end }}\n                {" "{- end }}\n{" "{- if $.VolumeMountsYAML }}"
+    if ob not in js or ot not in js:
+        raise SystemExit("Error: expected env block not found in jobset.tmpl")
+    js = js.replace(ob, "                env:\n" + secret_env("                "), 1).replace(
+        ot, "                {" "{- end }}\n                {" "{- end }}\n{" "{- if $.VolumeMountsYAML }}", 1
+    )
+    js_p.write_text(js)
+PY
+
 # Configure docker for pulling images
 gcloud auth configure-docker gcr.io --quiet
 gcloud auth configure-docker "${REGION:?}-docker.pkg.dev" --quiet
 
 # Grant storage.admin to GKE service accounts
-add_iam_binding_with_retry "serviceAccount:${CLUSTER_NAME:?}-gke-wl-sa@${PROJECT}.iam.gserviceaccount.com" "roles/storage.admin" || true
-add_iam_binding_with_retry "serviceAccount:${CLUSTER_NAME:?}-gke-np-sa@${PROJECT}.iam.gserviceaccount.com" "roles/storage.admin" || true
+add_iam_binding_with_retry "serviceAccount:${CLUSTER_NAME:?}-gke-wl-sa@${PROJECT}.iam.gserviceaccount.com" "roles/storage.admin"
+add_iam_binding_with_retry "serviceAccount:${CLUSTER_NAME:?}-gke-np-sa@${PROJECT}.iam.gserviceaccount.com" "roles/storage.admin"
 
 echo "[$(date)] ==================== Cluster deployment completed. ===================="
 

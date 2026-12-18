@@ -16,9 +16,9 @@
 
 # [START hypercomputer_tpu_sft_gcluster_env_v2]
 export PROJECT="YOUR_PROJECT_ID"
-export REGION="YOUR_REGION"
-export ZONE="YOUR_ZONE"
-export CLUSTER_NAME="YOUR_CLUSTER_NAME"
+export REGION="YOUR_REGION" # for example, us-central1
+export ZONE="YOUR_ZONE" # for example, us-central1-b
+export CLUSTER_NAME="YOUR_CLUSTER_NAME" # max 20 chars; lowercase a-z, 0-9, -; e.g. gemma4-sft
 export GCS_BUCKET="YOUR_BUCKET_NAME"
 export CLOUD_IMAGE_NAME="us-docker.pkg.dev/cloud-tpu-images/maxtext-images/tpu_post_training:0.2.4"
 export TPU_TYPE="v6e-32"
@@ -28,9 +28,6 @@ export MODEL_NAME="gemma4-31b"
 export STEPS=1000
 export CLUSTER_TOOLKIT_VERSION="v1.103.0"
 # [END hypercomputer_tpu_sft_gcluster_env_v2]
-
-gcloud config set project "${PROJECT:?}"
-gcloud auth application-default set-quota-project "${PROJECT:?}" || true
 
 # Ensure CLUSTER_NAME is <= 20 chars so service account IDs (${CLUSTER_NAME}-gke-np-sa) stay <= 30 chars
 case "$CLUSTER_NAME" in
