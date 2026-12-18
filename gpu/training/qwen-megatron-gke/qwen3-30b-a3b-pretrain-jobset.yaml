@@ -36,6 +36,9 @@ spec:
         template:
           metadata:
             annotations:
+              # Setting the finest topology level as preferred instructs Kueue to
+              # pack Pods as tightly as possible up the GCE topology hierarchy
+              # (host -> subblock -> block).
               kueue.x-k8s.io/podset-preferred-topology: "kubernetes.io/hostname"
               networking.gke.io/default-interface: "eth0"
               gke-gcsfuse/volumes: "true"
@@ -115,10 +118,7 @@ spec:
                 echo "[Node ${NODE_RANK}] Sourcing /etc/gcp_nccl_init.sh"
                 source /etc/gcp_nccl_init.sh
                 export LD_LIBRARY_PATH="/usr/lib/$(uname -m)-linux-gnu:${LD_LIBRARY_PATH:-}:/usr/local/nvidia/lib64"
-                export NCCL_SOCKET_IFNAME="eth0,eth1"
-                if [[ -d /opt/Megatron-Bridge/3rdparty/Megatron-LM/megatron/core/datasets ]]; then
-                  make -C /opt/Megatron-Bridge/3rdparty/Megatron-LM/megatron/core/datasets >/dev/null 2>&1 || true
-                fi
+                export NCCL_SOCKET_IFNAME="eth0"
                 echo "[Node ${NODE_RANK}] Staging tokenized C4 dataset and Qwen3 tokenizer to local NVMe..."
                 mkdir -p /tmp/megatron-data/tokenizer /checkpoint-data/qwen3-30b-a3b /checkpoint-data/data-cache /checkpoint-data/tb-logs
                 cp -rf /training-data/tokenizer/. /tmp/megatron-data/tokenizer/
