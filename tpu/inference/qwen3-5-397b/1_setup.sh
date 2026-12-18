@@ -23,6 +23,11 @@ if [[ -z "${SUBNETWORK:-}" || "${SUBNETWORK}" == "YOUR_SUBNETWORK_NAME" ]]; then
   SUBNETWORK="default"
 fi
 
+if [ "${USE_FLEX_START:-false}" != "true" ] && [ "${USE_SPOT:-false}" != "true" ] && \
+   [ -n "${RESERVATION_NAME:-}" ] && [[ "${RESERVATION_NAME}" != YOUR_* && "${RESERVATION_NAME}" != "spot" && "${RESERVATION_NAME}" != "none" && "${RESERVATION_NAME}" != */* ]]; then
+  gcloud compute reservations describe "${RESERVATION_NAME}" --zone="${ZONE}" --project="${PROJECT_ID}" >/dev/null
+fi
+
 echo "[$(date)] ==================== Creating GKE Standard cluster ${CLUSTER_NAME}... ===================="
 if ! gcloud container clusters describe "${CLUSTER_NAME}" --location="${REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
   # [START hypercomputer_tpu_infer_qwen3_5_397b_cluster_create]
@@ -88,6 +93,6 @@ gcloud container clusters get-credentials "${CLUSTER_NAME}" \
 echo "[$(date)] ==================== Creating hf-secret secret... ===================="
 # [START hypercomputer_tpu_infer_qwen3_5_397b_secret_create]
 kubectl create secret generic hf-secret \
-    --from-literal=hf_api_token="${HF_TOKEN}" \
-    --dry-run=client -o yaml | kubectl apply -f -
+    --from-literal=hf_api_token="${HF_TOKEN:?}" \
+    --dry-run=client -o yaml | kubectl apply --server-side --field-manager=tutorial-setup --force-conflicts -f -
 # [END hypercomputer_tpu_infer_qwen3_5_397b_secret_create]

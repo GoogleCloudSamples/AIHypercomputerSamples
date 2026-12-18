@@ -16,8 +16,8 @@
 export TPU_TYPE="${TPU_TYPE:-v7x}"
 
 if [[ "${TPU_TYPE}" == "v6e" ]]; then
-export TPU_TYPE="v6e"
 # [START hypercomputer_tpu_infer_qwen3_5_397b_env_v6]
+export TPU_TYPE="v6e"
 export PROJECT_ID="YOUR_PROJECT_ID"
 export REGION="YOUR_REGION" # for example, us-central1
 export ZONE="YOUR_ZONE" # for example, us-central1-b
@@ -33,9 +33,9 @@ export VLLM_IMAGE="vllm/vllm-torchtpu:v0.29.0@sha256:3976ccc1a69ffd361e0a7d2831f
 gcloud config set project "${PROJECT_ID}"
 gcloud config set billing/quota_project "${PROJECT_ID}"
 # [END hypercomputer_tpu_infer_qwen3_5_397b_env_v6]
-else
-export TPU_TYPE="v7x"
+elif [[ "${TPU_TYPE}" == "v7x" ]]; then
 # [START hypercomputer_tpu_infer_qwen3_5_397b_env]
+export TPU_TYPE="v7x"
 export PROJECT_ID="YOUR_PROJECT_ID"
 export REGION="YOUR_REGION" # for example, us-central1
 export ZONE="YOUR_ZONE" # for example, us-central1-c
@@ -51,6 +51,9 @@ export VLLM_IMAGE="vllm/vllm-torchtpu:v0.29.0@sha256:3976ccc1a69ffd361e0a7d2831f
 gcloud config set project "${PROJECT_ID}"
 gcloud config set billing/quota_project "${PROJECT_ID}"
 # [END hypercomputer_tpu_infer_qwen3_5_397b_env]
+else
+  echo "Error: Unsupported TPU_TYPE '${TPU_TYPE}'. Expected 'v6e' or 'v7x'." >&2
+  return 1 2>/dev/null || exit 1
 fi
 
 if [[ "${TPU_TYPE}" == "v6e" ]]; then

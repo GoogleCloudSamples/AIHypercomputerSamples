@@ -19,7 +19,7 @@ metadata:
   name: qwen3-bench-8k1k
   namespace: default
 spec:
-  restartPolicy: OnFailure
+  restartPolicy: Never
   terminationGracePeriodSeconds: 60
   containers:
   - name: vllm-bench

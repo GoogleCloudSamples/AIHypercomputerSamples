@@ -36,14 +36,15 @@ else
 fi
 
 echo "[$(date)] ==================== Starting ${MODEL_NAME} 8k/1k benchmark (${BENCHMARK_MANIFEST})... ===================="
-kubectl delete pod "${BENCHMARK_POD}" --ignore-not-found
 
 if [[ "${TPU_TYPE:-v7x}" == "v6e" ]]; then
   # [START hypercomputer_tpu_infer_qwen3_5_397b_benchmark_apply_v6]
+  kubectl delete pod qwen3-bench-8k1k --ignore-not-found
   envsubst '$VLLM_IMAGE' < "qwen3-benchmark-8k1k.yaml" | kubectl apply -f -
   # [END hypercomputer_tpu_infer_qwen3_5_397b_benchmark_apply_v6]
 else
   # [START hypercomputer_tpu_infer_qwen3_5_397b_benchmark_apply]
+  kubectl delete pod qwen3-5-bench-8k1k --ignore-not-found
   envsubst '$VLLM_IMAGE' < "qwen3_5-benchmark-8k1k.yaml" | kubectl apply -f -
   # [END hypercomputer_tpu_infer_qwen3_5_397b_benchmark_apply]
 fi
@@ -79,11 +80,25 @@ cleanup_logs() {
 }
 trap cleanup_logs EXIT
 
-if ! kubectl wait --for=jsonpath='{.status.phase}'=Succeeded --timeout=7200s "pod/${BENCHMARK_POD}"; then
-  echo "Benchmark pod ${BENCHMARK_POD} did not succeed within 120 minutes!" >&2
-  kubectl describe pod "${BENCHMARK_POD}" >&2
-  kubectl logs "${BENCHMARK_POD}" --tail=200 >&2 || true
-  exit 1
-fi
+BENCH_DEADLINE=$((SECONDS + 7200))
+while true; do
+  PHASE=$(kubectl get pod "${BENCHMARK_POD}" -o jsonpath='{.status.phase}' 2>/dev/null || true)
+  if [[ "${PHASE}" == "Succeeded" ]]; then
+    break
+  fi
+  if [[ "${PHASE}" == "Failed" ]]; then
+    echo "Benchmark pod ${BENCHMARK_POD} failed!" >&2
+    kubectl describe pod "${BENCHMARK_POD}" >&2 || true
+    kubectl logs "${BENCHMARK_POD}" --tail=200 >&2 || true
+    exit 1
+  fi
+  if [[ "${SECONDS}" -ge "${BENCH_DEADLINE}" ]]; then
+    echo "Benchmark pod ${BENCHMARK_POD} did not succeed within 120 minutes!" >&2
+    kubectl describe pod "${BENCHMARK_POD}" >&2 || true
+    kubectl logs "${BENCHMARK_POD}" --tail=200 >&2 || true
+    exit 1
+  fi
+  sleep 15
+done
 
 echo "[$(date)] ==================== Benchmark completed successfully! ===================="

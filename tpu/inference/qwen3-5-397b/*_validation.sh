@@ -47,7 +47,7 @@ trap cleanup EXIT
 echo "Polling endpoint readiness..."
 LIMIT=300
 count=0
-until curl -s http://127.0.0.1:8000/health >/dev/null || curl -s http://127.0.0.1:8000/ping >/dev/null; do
+until curl -sf http://127.0.0.1:8000/health >/dev/null || curl -sf http://127.0.0.1:8000/ping >/dev/null; do
   if [[ "${count}" -ge "${LIMIT}" ]]; then
     echo "Timeout waiting for model endpoint to become healthy." >&2
     exit 1

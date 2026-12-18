@@ -33,7 +33,7 @@ kubectl logs deployment/vllm-qwen3-5 -c vllm-tpu -f
 # [END hypercomputer_tpu_infer_qwen3_5_397b_server_logs]
 
 # [START hypercomputer_tpu_infer_qwen3_5_397b_server_logs_v6]
-kubectl wait --for=condition=Ready pod -l app=vllm-qwen3 --timeout=1800s
+kubectl wait --for=jsonpath='{.status.phase}'=Running pod -l app=vllm-qwen3 --timeout=1800s
 kubectl logs deployment/vllm-qwen3 -c vllm-tpu -f
 # [END hypercomputer_tpu_infer_qwen3_5_397b_server_logs_v6]
 
@@ -57,7 +57,6 @@ kubectl logs -f qwen3-bench-8k1k
 
 # [START hypercomputer_tpu_infer_qwen3_5_397b_auth]
 gcloud auth login
-gcloud auth application-default login
 # [END hypercomputer_tpu_infer_qwen3_5_397b_auth]
 
 # [START hypercomputer_tpu_infer_qwen3_5_397b_vpc_create]

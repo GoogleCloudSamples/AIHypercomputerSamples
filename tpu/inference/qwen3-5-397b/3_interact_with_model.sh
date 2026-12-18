@@ -37,7 +37,7 @@ echo "Waiting for port forwarding to be ready..."
 TIMEOUT=60
 INTERVAL=2
 ELAPSED=0
-until curl -s http://localhost:8000/health >/dev/null || curl -s http://localhost:8000/ping >/dev/null; do
+until curl -sf http://localhost:8000/health >/dev/null || curl -sf http://localhost:8000/ping >/dev/null; do
   if ! kill -0 "${PORT_FORWARD_PID}" 2>/dev/null; then
     echo "Error: Port forwarding failed to start or died unexpectedly." >&2
     exit 1
@@ -53,7 +53,7 @@ done
 echo "[$(date)] ==================== Sending chat completion request to ${MODEL_NAME}... ===================="
 if [[ "${TPU_TYPE:-v7x}" == "v6e" ]]; then
   # [START hypercomputer_tpu_infer_qwen3_5_397b_interact_v6]
-  curl http://localhost:8000/v1/chat/completions \
+  curl -fsS http://localhost:8000/v1/chat/completions \
       -H "Content-Type: application/json" \
       -d '{
           "model": "Qwen/Qwen3-30B-A3B-FP8",
@@ -66,7 +66,7 @@ if [[ "${TPU_TYPE:-v7x}" == "v6e" ]]; then
   # [END hypercomputer_tpu_infer_qwen3_5_397b_interact_v6]
 else
   # [START hypercomputer_tpu_infer_qwen3_5_397b_interact]
-  curl http://localhost:8000/v1/chat/completions \
+  curl -fsS http://localhost:8000/v1/chat/completions \
       -H "Content-Type: application/json" \
       -d '{
           "model": "Qwen/Qwen3.5-397B-A17B-FP8",
