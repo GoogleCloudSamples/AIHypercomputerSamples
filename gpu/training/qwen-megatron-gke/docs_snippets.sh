@@ -28,7 +28,7 @@ curl -fLO https://raw.githubusercontent.com/GoogleCloudSamples/AIHypercomputerSa
 # [START hypercomputer_gpu_train_qwen_megatron_gke_nccl_test]
 kubectl create -f examples/gke-a4/nccl-jobset-example.yaml
 kubectl wait --for=condition=Completed jobset -l kueue.x-k8s.io/queue-name=a4 --timeout=600s
-kubectl logs -l batch.kubernetes.io/job-completion-index=0 --tail=34
+kubectl logs --tail=-1 -l batch.kubernetes.io/job-completion-index=0 -c nccl | sed -n '/out-of-place/,$p'
 kubectl delete jobset -l kueue.x-k8s.io/queue-name=a4
 # [END hypercomputer_gpu_train_qwen_megatron_gke_nccl_test]
 
