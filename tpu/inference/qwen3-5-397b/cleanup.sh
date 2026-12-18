@@ -59,7 +59,7 @@ fi
 
 echo "Waiting for any running GKE cluster operations to finish..."
 OPS_DEADLINE=$((SECONDS + 1800))
-while gcloud container operations list --project="${PROJECT_ID:?}" --location="${REGION:?}" --filter="status=RUNNING AND targetLink~clusters/${CLUSTER_NAME:?}(/|$)" --format="value(name)" 2>/dev/null | grep -q .; do
+while gcloud container operations list --project="${PROJECT_ID:?}" --location="${REGION:?}" --filter="status!=DONE AND targetLink~\"/clusters/${CLUSTER_NAME:?}(/|$)\"" --format="value(name)" 2>/dev/null | grep -q .; do
   if [ "${SECONDS}" -ge "${OPS_DEADLINE}" ]; then
     echo "Error: timed out after 1800s waiting for running GKE operations." >&2
     ERR=1
@@ -104,7 +104,7 @@ else
   fi
 
   OPS_DEADLINE=$((SECONDS + 1800))
-  while gcloud container operations list --project="${PROJECT_ID:?}" --location="${REGION:?}" --filter="status=RUNNING AND targetLink~clusters/${CLUSTER_NAME:?}(/|$)" --format="value(name)" 2>/dev/null | grep -q .; do
+  while gcloud container operations list --project="${PROJECT_ID:?}" --location="${REGION:?}" --filter="status!=DONE AND targetLink~\"/clusters/${CLUSTER_NAME:?}(/|$)\"" --format="value(name)" 2>/dev/null | grep -q .; do
     if [ "${SECONDS}" -ge "${OPS_DEADLINE}" ]; then
       echo "Error: timed out after 1800s waiting for running GKE operations." >&2
       ERR=1
