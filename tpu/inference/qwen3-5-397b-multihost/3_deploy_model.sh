@@ -29,13 +29,19 @@ else
 fi
 
 echo "[$(date)] ==================== Deploying the vLLM server JobSet (${SERVER_MANIFEST})... ===================="
+_applied=false
 for i in {1..12}; do
   if envsubst '${GCS_BUCKET} ${VLLM_IMAGE}' < "${SERVER_MANIFEST}" | kubectl apply -f -; then
+    _applied=true
     break
   fi
   echo "JobSet webhook not ready yet, retrying in 5 seconds..."
   sleep 5
 done
+if [[ "${_applied}" != "true" ]]; then
+  echo "Error: Failed to apply ${SERVER_MANIFEST} after 12 attempts." >&2
+  exit 1
+fi
 
 echo "Waiting for prefill, decode, and proxy pods to be created..."
 pod_creation_timeout=300

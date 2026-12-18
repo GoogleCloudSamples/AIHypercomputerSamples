@@ -21,7 +21,7 @@ envsubst '${GCS_BUCKET} ${VLLM_IMAGE}' < "v7x_qwen3_5_server_multihost_slice.yam
 # [END hypercomputer_tpu_infer_qwen3_5_397b_multihost_deploy]
 
 # [START hypercomputer_tpu_infer_qwen3_5_397b_multihost_download_logs]
-kubectl wait --for=condition=Ready pod -l job-name=download-qwen35 --timeout=120s
+kubectl wait --for=condition=Ready pod -l job-name=download-qwen35 --timeout=600s
 kubectl logs -f job/download-qwen35
 # [END hypercomputer_tpu_infer_qwen3_5_397b_multihost_download_logs]
 
@@ -80,7 +80,7 @@ envsubst '${GCS_BUCKET} ${VLLM_IMAGE}' < "v6e_qwen3_server_multihost_slice.yaml"
 # [END hypercomputer_tpu_infer_qwen3_5_397b_multihost_v6e_deploy]
 
 # [START hypercomputer_tpu_infer_qwen3_5_397b_multihost_v6e_download_logs]
-kubectl wait --for=condition=Ready pod -l job-name=download-qwen3 --timeout=120s
+kubectl wait --for=condition=Ready pod -l job-name=download-qwen3 --timeout=600s
 kubectl logs -f job/download-qwen3
 # [END hypercomputer_tpu_infer_qwen3_5_397b_multihost_v6e_download_logs]
 
@@ -102,15 +102,15 @@ kubectl logs -f job/vllm-qwen3-30b-pd-disagg-v6e-tester
 # [END hypercomputer_tpu_infer_qwen3_5_397b_multihost_v6e_benchmark_logs]
 
 # [START hypercomputer_tpu_infer_qwen3_5_397b_multihost_v6e_curl_download_job_yaml]
-curl -O https://raw.githubusercontent.com/GoogleCloudSamples/AIHypercomputerSamples/main/tpu/inference/qwen3-5-397b-multihost/download_qwen3_30b.yaml
+curl -fLO https://raw.githubusercontent.com/GoogleCloudSamples/AIHypercomputerSamples/main/tpu/inference/qwen3-5-397b-multihost/download_qwen3_30b.yaml
 # [END hypercomputer_tpu_infer_qwen3_5_397b_multihost_v6e_curl_download_job_yaml]
 
 # [START hypercomputer_tpu_infer_qwen3_5_397b_multihost_v6e_curl_server_yaml]
-curl -O https://raw.githubusercontent.com/GoogleCloudSamples/AIHypercomputerSamples/main/tpu/inference/qwen3-5-397b-multihost/v6e_qwen3_server_multihost_slice.yaml
+curl -fLO https://raw.githubusercontent.com/GoogleCloudSamples/AIHypercomputerSamples/main/tpu/inference/qwen3-5-397b-multihost/v6e_qwen3_server_multihost_slice.yaml
 # [END hypercomputer_tpu_infer_qwen3_5_397b_multihost_v6e_curl_server_yaml]
 
 # [START hypercomputer_tpu_infer_qwen3_5_397b_multihost_v6e_curl_benchmark_yaml]
-curl -O https://raw.githubusercontent.com/GoogleCloudSamples/AIHypercomputerSamples/main/tpu/inference/qwen3-5-397b-multihost/v6e_qwen3_benchmark_multihost_slice.yaml
+curl -fLO https://raw.githubusercontent.com/GoogleCloudSamples/AIHypercomputerSamples/main/tpu/inference/qwen3-5-397b-multihost/v6e_qwen3_benchmark_multihost_slice.yaml
 # [END hypercomputer_tpu_infer_qwen3_5_397b_multihost_v6e_curl_benchmark_yaml]
 
 # [START hypercomputer_tpu_infer_qwen3_5_397b_multihost_v6e_nodepool_create_spot]
@@ -144,3 +144,37 @@ for NODE_POOL_NAME in np-0 np-1; do
       --flex-start
 done
 # [END hypercomputer_tpu_infer_qwen3_5_397b_multihost_v6e_nodepool_create_flex_start]
+
+# [START hypercomputer_tpu_infer_qwen3_5_397b_multihost_port_forward]
+kubectl port-forward job/vllm-qwen3-5-397b-pd-disagg-v7x-proxy-0 10000:10000
+# [END hypercomputer_tpu_infer_qwen3_5_397b_multihost_port_forward]
+
+# [START hypercomputer_tpu_infer_qwen3_5_397b_multihost_test_inference]
+curl -fsS -X POST http://localhost:10000/v1/chat/completions \
+    -H "Content-Type: application/json" \
+    -d '{
+        "model": "Qwen/Qwen3.5-397B-A17B-FP8",
+        "messages": [
+            {"role": "user", "content": "Hello! Tell me a short joke."}
+        ],
+        "max_tokens": 1024,
+        "temperature": 0.7
+    }'
+# [END hypercomputer_tpu_infer_qwen3_5_397b_multihost_test_inference]
+
+# [START hypercomputer_tpu_infer_qwen3_5_397b_multihost_v6e_port_forward]
+kubectl port-forward job/vllm-qwen3-30b-pd-disagg-v6e-proxy-0 10000:10000
+# [END hypercomputer_tpu_infer_qwen3_5_397b_multihost_v6e_port_forward]
+
+# [START hypercomputer_tpu_infer_qwen3_5_397b_multihost_v6e_test_inference]
+curl -fsS -X POST http://localhost:10000/v1/chat/completions \
+    -H "Content-Type: application/json" \
+    -d '{
+        "model": "Qwen/Qwen3-30B-A3B-FP8",
+        "messages": [
+            {"role": "user", "content": "Hello! Tell me a short joke."}
+        ],
+        "max_tokens": 512,
+        "temperature": 0.7
+    }'
+# [END hypercomputer_tpu_infer_qwen3_5_397b_multihost_v6e_test_inference]

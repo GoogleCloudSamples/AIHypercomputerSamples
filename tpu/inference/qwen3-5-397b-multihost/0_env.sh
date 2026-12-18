@@ -15,8 +15,8 @@
 export TPU_TYPE="${TPU_TYPE:-v7x}"
 
 if [[ "${TPU_TYPE}" == "v6e" ]]; then
-export TPU_TYPE="v6e"
 # [START hypercomputer_tpu_infer_qwen3_5_397b_multihost_env_v6e]
+export TPU_TYPE="v6e"
 export PROJECT_ID="YOUR_PROJECT_ID"
 export REGION="YOUR_REGION" # for example, us-central1
 export ZONE="YOUR_ZONE" # for example, us-central1-b
@@ -32,9 +32,9 @@ gcloud config set project "${PROJECT_ID}"
 gcloud config set billing/quota_project "${PROJECT_ID}"
 # [END hypercomputer_tpu_infer_qwen3_5_397b_multihost_env_v6e]
 
-else
-export TPU_TYPE="v7x"
+elif [[ "${TPU_TYPE}" == "v7x" ]]; then
 # [START hypercomputer_tpu_infer_qwen3_5_397b_multihost_env]
+export TPU_TYPE="v7x"
 export PROJECT_ID="YOUR_PROJECT_ID"
 export REGION="YOUR_REGION" # for example, us-central1
 export ZONE="YOUR_ZONE" # for example, us-central1-c
@@ -50,6 +50,9 @@ export VLLM_IMAGE="vllm/vllm-torchtpu:v0.29.0@sha256:3976ccc1a69ffd361e0a7d2831f
 gcloud config set project "${PROJECT_ID}"
 gcloud config set billing/quota_project "${PROJECT_ID}"
 # [END hypercomputer_tpu_infer_qwen3_5_397b_multihost_env]
+else
+  echo "Error: Unsupported TPU_TYPE '${TPU_TYPE}'. Expected 'v6e' or 'v7x'." >&2
+  return 1 2>/dev/null || exit 1
 fi
 
 if [[ "${TPU_TYPE}" == "v6e" ]]; then
@@ -72,7 +75,7 @@ fi
 
 # Timeout for waiting for the model download job to complete in 2_download_model.sh.
 # Default value is 7200s (2 hours) to account for downloading and uploading ~400GB of weights.
-export DOWNLOAD_TIMEOUT="YOUR_DOWNLOAD_TIMEOUT"
+export DOWNLOAD_TIMEOUT="${DOWNLOAD_TIMEOUT:-YOUR_DOWNLOAD_TIMEOUT}"
 
 # Set SKIP_BENCHMARK="true" to skip the 8k/1k benchmark step in 4_run_benchmark.sh.
 export SKIP_BENCHMARK="${SKIP_BENCHMARK:-YOUR_SKIP_BENCHMARK}"

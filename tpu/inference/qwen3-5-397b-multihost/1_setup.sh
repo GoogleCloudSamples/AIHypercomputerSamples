@@ -27,6 +27,11 @@ else
   WORKLOAD_POLICY_NAME="${WORKLOAD_POLICY_NAME:-${CLUSTER_NAME}-policy}"
 fi
 
+if [ "${USE_FLEX_START:-false}" != "true" ] && [ "${USE_SPOT:-false}" != "true" ] && \
+   [ -n "${RESERVATION_NAME:-}" ] && [[ "${RESERVATION_NAME}" != YOUR_* && "${RESERVATION_NAME}" != "spot" && "${RESERVATION_NAME}" != "none" && "${RESERVATION_NAME}" != */* ]]; then
+  gcloud compute reservations describe "${RESERVATION_NAME}" --zone="${ZONE}" --project="${PROJECT_ID}" >/dev/null
+fi
+
 echo "[$(date)] ==================== Creating GKE Standard cluster ${CLUSTER_NAME}... ===================="
 if ! gcloud container clusters describe "${CLUSTER_NAME}" --location="${REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
   # [START hypercomputer_tpu_infer_qwen3_5_397b_multihost_cluster_create]
@@ -70,31 +75,35 @@ if [[ "${TPU_TYPE}" == "v7x" ]]; then
     echo "[$(date)] ==================== Creating TPU v7x node pools np-0 and np-1 (Reservation: ${RESERVATION_NAME})... ===================="
     # [START hypercomputer_tpu_infer_qwen3_5_397b_multihost_nodepool_create_reservation]
     for NODE_POOL_NAME in np-0 np-1; do
-      gcloud container node-pools create "${NODE_POOL_NAME}" \
-          --cluster="${CLUSTER_NAME}" \
-          --machine-type="${MACHINE_TYPE}" \
-          --placement-policy="${WORKLOAD_POLICY_NAME}" \
-          --location="${REGION}" \
-          --node-locations="${ZONE}" \
-          --project="${PROJECT_ID}" \
-          --num-nodes=2 \
-          --reservation-affinity=specific \
-          --reservation="${RESERVATION_NAME}"
+      if ! gcloud container node-pools describe "${NODE_POOL_NAME}" --cluster="${CLUSTER_NAME}" --location="${REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+        gcloud container node-pools create "${NODE_POOL_NAME}" \
+            --cluster="${CLUSTER_NAME}" \
+            --machine-type="${MACHINE_TYPE}" \
+            --placement-policy="${WORKLOAD_POLICY_NAME}" \
+            --location="${REGION}" \
+            --node-locations="${ZONE}" \
+            --project="${PROJECT_ID}" \
+            --num-nodes=2 \
+            --reservation-affinity=specific \
+            --reservation="${RESERVATION_NAME}"
+      fi
     done
     # [END hypercomputer_tpu_infer_qwen3_5_397b_multihost_nodepool_create_reservation]
   else
     echo "[$(date)] ==================== Creating TPU v7x node pools np-0 and np-1 (Spot VMs)... ===================="
     # [START hypercomputer_tpu_infer_qwen3_5_397b_multihost_nodepool_create_spot]
     for NODE_POOL_NAME in np-0 np-1; do
-      gcloud container node-pools create "${NODE_POOL_NAME}" \
-          --cluster="${CLUSTER_NAME}" \
-          --machine-type="${MACHINE_TYPE}" \
-          --placement-policy="${WORKLOAD_POLICY_NAME}" \
-          --location="${REGION}" \
-          --node-locations="${ZONE}" \
-          --project="${PROJECT_ID}" \
-          --num-nodes=2 \
-          --spot
+      if ! gcloud container node-pools describe "${NODE_POOL_NAME}" --cluster="${CLUSTER_NAME}" --location="${REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+        gcloud container node-pools create "${NODE_POOL_NAME}" \
+            --cluster="${CLUSTER_NAME}" \
+            --machine-type="${MACHINE_TYPE}" \
+            --placement-policy="${WORKLOAD_POLICY_NAME}" \
+            --location="${REGION}" \
+            --node-locations="${ZONE}" \
+            --project="${PROJECT_ID}" \
+            --num-nodes=2 \
+            --spot
+      fi
     done
     # [END hypercomputer_tpu_infer_qwen3_5_397b_multihost_nodepool_create_spot]
   fi
@@ -103,31 +112,35 @@ elif [[ "${TPU_TYPE}" == "v6e" ]]; then
     echo "[$(date)] ==================== Creating TPU v6e node pools np-0 and np-1 (Reservation: ${RESERVATION_NAME})... ===================="
     # [START hypercomputer_tpu_infer_qwen3_5_397b_multihost_nodepool_create_reservation_v6e]
     for NODE_POOL_NAME in np-0 np-1; do
-      gcloud container node-pools create "${NODE_POOL_NAME}" \
-          --cluster="${CLUSTER_NAME}" \
-          --machine-type="${MACHINE_TYPE}" \
-          --tpu-topology="${TOPOLOGY}" \
-          --location="${REGION}" \
-          --node-locations="${ZONE}" \
-          --project="${PROJECT_ID}" \
-          --num-nodes=2 \
-          --reservation-affinity=specific \
-          --reservation="${RESERVATION_NAME}"
+      if ! gcloud container node-pools describe "${NODE_POOL_NAME}" --cluster="${CLUSTER_NAME}" --location="${REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+        gcloud container node-pools create "${NODE_POOL_NAME}" \
+            --cluster="${CLUSTER_NAME}" \
+            --machine-type="${MACHINE_TYPE}" \
+            --tpu-topology="${TOPOLOGY}" \
+            --location="${REGION}" \
+            --node-locations="${ZONE}" \
+            --project="${PROJECT_ID}" \
+            --num-nodes=2 \
+            --reservation-affinity=specific \
+            --reservation="${RESERVATION_NAME}"
+      fi
     done
     # [END hypercomputer_tpu_infer_qwen3_5_397b_multihost_nodepool_create_reservation_v6e]
   else
     echo "[$(date)] ==================== Creating TPU v6e node pools np-0 and np-1 (Spot VMs)... ===================="
     # [START hypercomputer_tpu_infer_qwen3_5_397b_multihost_nodepool_create_spot_v6e]
     for NODE_POOL_NAME in np-0 np-1; do
-      gcloud container node-pools create "${NODE_POOL_NAME}" \
-          --cluster="${CLUSTER_NAME}" \
-          --machine-type="${MACHINE_TYPE}" \
-          --tpu-topology="${TOPOLOGY}" \
-          --location="${REGION}" \
-          --node-locations="${ZONE}" \
-          --project="${PROJECT_ID}" \
-          --num-nodes=2 \
-          --spot
+      if ! gcloud container node-pools describe "${NODE_POOL_NAME}" --cluster="${CLUSTER_NAME}" --location="${REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+        gcloud container node-pools create "${NODE_POOL_NAME}" \
+            --cluster="${CLUSTER_NAME}" \
+            --machine-type="${MACHINE_TYPE}" \
+            --tpu-topology="${TOPOLOGY}" \
+            --location="${REGION}" \
+            --node-locations="${ZONE}" \
+            --project="${PROJECT_ID}" \
+            --num-nodes=2 \
+            --spot
+      fi
     done
     # [END hypercomputer_tpu_infer_qwen3_5_397b_multihost_nodepool_create_spot_v6e]
   fi
@@ -143,12 +156,14 @@ gcloud container clusters get-credentials "${CLUSTER_NAME}" \
 echo "[$(date)] ==================== Creating hf-secret secret... ===================="
 # [START hypercomputer_tpu_infer_qwen3_5_397b_multihost_secret_create]
 kubectl create secret generic hf-secret \
-    --from-literal=hf_api_token="${HF_TOKEN}" \
-    --dry-run=client -o yaml | kubectl apply -f -
+    --from-literal=hf_api_token="${HF_TOKEN:?}" \
+    --dry-run=client -o yaml | kubectl apply --server-side --field-manager=tutorial-setup --force-conflicts -f -
 # [END hypercomputer_tpu_infer_qwen3_5_397b_multihost_secret_create]
 
 echo "[$(date)] ==================== Installing JobSet CRD... ===================="
 # [START hypercomputer_tpu_infer_qwen3_5_397b_multihost_jobset_install]
 kubectl apply --server-side -f https://github.com/kubernetes-sigs/jobset/releases/download/v0.12.0/manifests.yaml
 kubectl wait --for=condition=Available --timeout=300s deployment/jobset-controller-manager -n jobset-system
+kubectl wait --for=jsonpath='{.webhooks[0].clientConfig.caBundle}' --timeout=300s validatingwebhookconfiguration/jobset-validating-webhook-configuration
+kubectl wait --for=jsonpath='{.webhooks[0].clientConfig.caBundle}' --timeout=300s mutatingwebhookconfiguration/jobset-mutating-webhook-configuration
 # [END hypercomputer_tpu_infer_qwen3_5_397b_multihost_jobset_install]

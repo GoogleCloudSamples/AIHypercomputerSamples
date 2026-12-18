@@ -34,14 +34,15 @@ else
 fi
 
 echo "[$(date)] ==================== Starting PD-Disaggregation 8k/1k benchmark (${BENCHMARK_MANIFEST})... ===================="
-kubectl delete job "${BENCHMARK_JOB}" --ignore-not-found
 
 if [[ "${TPU_TYPE:-v7x}" == "v6e" ]]; then
   # [START hypercomputer_tpu_infer_qwen3_5_397b_multihost_benchmark_apply_v6e]
+  kubectl delete job vllm-qwen3-30b-pd-disagg-v6e-tester --ignore-not-found
   envsubst '${VLLM_IMAGE}' < v6e_qwen3_benchmark_multihost_slice.yaml | kubectl apply -f -
   # [END hypercomputer_tpu_infer_qwen3_5_397b_multihost_benchmark_apply_v6e]
 else
   # [START hypercomputer_tpu_infer_qwen3_5_397b_multihost_benchmark_apply]
+  kubectl delete job vllm-qwen3-5-397b-pd-disagg-v7x-tester --ignore-not-found
   envsubst '${VLLM_IMAGE}' < v7x_qwen3_5_benchmark_multihost_slice.yaml | kubectl apply -f -
   # [END hypercomputer_tpu_infer_qwen3_5_397b_multihost_benchmark_apply]
 fi
@@ -67,7 +68,19 @@ if kubectl wait --for=condition=Ready pod -l "job-name=${BENCHMARK_JOB}" --timeo
   trap cleanup_logs EXIT
 fi
 
-if ! kubectl wait --for=condition=Complete --timeout=18000s "job/${BENCHMARK_JOB}"; then
+_bench_deadline=$((SECONDS + 18000))
+_bench_ok=false
+while [[ "${SECONDS}" -lt "${_bench_deadline}" ]]; do
+  if [[ "$(kubectl get job "${BENCHMARK_JOB}" -o jsonpath='{.status.conditions[?(@.type=="Complete")].status}' 2>/dev/null || true)" == "True" ]]; then
+    _bench_ok=true
+    break
+  fi
+  if [[ "$(kubectl get job "${BENCHMARK_JOB}" -o jsonpath='{.status.conditions[?(@.type=="Failed")].status}' 2>/dev/null || true)" == "True" ]]; then
+    break
+  fi
+  sleep 15
+done
+if [[ "${_bench_ok}" != "true" ]]; then
   echo "Error: Benchmark job ${BENCHMARK_JOB} failed or timed out!" >&2
   kubectl describe "job/${BENCHMARK_JOB}" >&2 || true
   kubectl get pods -l "job-name=${BENCHMARK_JOB}" -o wide >&2 || true

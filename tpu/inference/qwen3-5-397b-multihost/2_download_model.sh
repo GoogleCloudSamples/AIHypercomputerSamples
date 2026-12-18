@@ -48,16 +48,22 @@ gcloud storage buckets add-iam-policy-binding "gs://${GCS_BUCKET}" \
 
 gcloud storage buckets add-iam-policy-binding "gs://${GCS_BUCKET}" \
     --member="principal://iam.googleapis.com/projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/${PROJECT_ID}.svc.id.goog/subject/ns/default/sa/default" \
-    --role="roles/storage.admin"
+    --role="roles/storage.objectUser"
+
+gcloud storage buckets add-iam-policy-binding "gs://${GCS_BUCKET}" \
+    --member="principal://iam.googleapis.com/projects/${PROJECT_NUMBER}/locations/global/workloadIdentityPools/${PROJECT_ID}.svc.id.goog/subject/ns/default/sa/default" \
+    --role="roles/storage.legacyBucketReader"
 # [END hypercomputer_tpu_infer_qwen3_5_397b_multihost_add_bucket_permissions]
 
 echo "[$(date)] ==================== Submitting the model download job (${DOWNLOAD_MANIFEST})... ===================="
 if [[ "${TPU_TYPE:-v7x}" == "v6e" ]]; then
   # [START hypercomputer_tpu_infer_qwen3_5_397b_multihost_download_job_v6e]
+  kubectl delete job download-qwen3 --ignore-not-found
   envsubst '$GCS_BUCKET' < download_qwen3_30b.yaml | kubectl apply -f -
   # [END hypercomputer_tpu_infer_qwen3_5_397b_multihost_download_job_v6e]
 else
   # [START hypercomputer_tpu_infer_qwen3_5_397b_multihost_download_job]
+  kubectl delete job download-qwen35 --ignore-not-found
   envsubst '$GCS_BUCKET' < download_model.yaml | kubectl apply -f -
   # [END hypercomputer_tpu_infer_qwen3_5_397b_multihost_download_job]
 fi
@@ -88,9 +94,25 @@ if [[ -z "${DOWNLOAD_TIMEOUT:-}" || "${DOWNLOAD_TIMEOUT}" == "YOUR_DOWNLOAD_TIME
 fi
 
 echo "[$(date)] ==================== Waiting for the model download to complete (up to ${DOWNLOAD_TIMEOUT})... ===================="
-if ! kubectl wait \
-    --for=condition=Complete \
-    --timeout="${DOWNLOAD_TIMEOUT}" "job/${DOWNLOAD_JOB}"; then
+case "${DOWNLOAD_TIMEOUT}" in
+  *h) _dl_secs=$(( ${DOWNLOAD_TIMEOUT%h} * 3600 )) ;;
+  *m) _dl_secs=$(( ${DOWNLOAD_TIMEOUT%m} * 60 )) ;;
+  *s) _dl_secs="${DOWNLOAD_TIMEOUT%s}" ;;
+  *) _dl_secs="${DOWNLOAD_TIMEOUT}" ;;
+esac
+_dl_deadline=$((SECONDS + _dl_secs))
+_dl_ok=false
+while [[ "${SECONDS}" -lt "${_dl_deadline}" ]]; do
+  if [[ "$(kubectl get job "${DOWNLOAD_JOB}" -o jsonpath='{.status.conditions[?(@.type=="Complete")].status}' 2>/dev/null || true)" == "True" ]]; then
+    _dl_ok=true
+    break
+  fi
+  if [[ "$(kubectl get job "${DOWNLOAD_JOB}" -o jsonpath='{.status.conditions[?(@.type=="Failed")].status}' 2>/dev/null || true)" == "True" ]]; then
+    break
+  fi
+  sleep 15
+done
+if [[ "${_dl_ok}" != "true" ]]; then
   echo "Error: Model download job failed or timed out after ${DOWNLOAD_TIMEOUT}." >&2
 
   echo "================= [DIAGNOSTICS] Job Status =================" >&2
