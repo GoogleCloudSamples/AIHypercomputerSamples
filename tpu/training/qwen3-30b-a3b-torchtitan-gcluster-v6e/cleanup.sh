@@ -17,11 +17,13 @@
 set -uo pipefail
 
 echo "[$(date)] ==================== Deleting jobs and Kueue queues... ===================="
-if gcloud container clusters get-credentials "${CLUSTER_NAME}" --location "${REGION}" --project "${PROJECT_ID}" >/dev/null 2>&1; then
+if gcloud container clusters get-credentials "${CLUSTER_NAME:?}" --location "${REGION:?}" --project "${PROJECT_ID:?}" >/dev/null 2>&1; then
   # [START hypercomputer_tpu_train_qwen3_30b_a3b_delete_jobs]
-  kubectl delete jobset --all -n default --ignore-not-found
-  kubectl delete localqueue --all -n default --ignore-not-found
-  kubectl delete clusterqueue,resourceflavor --all --ignore-not-found
+  kubectl delete jobset --all -A --ignore-not-found --wait=true --timeout=60s
+  kubectl delete workload --all -A --ignore-not-found --wait=true --timeout=60s
+  kubectl delete localqueue --all -A --ignore-not-found --wait=true --timeout=60s
+  kubectl delete clusterqueue --all --ignore-not-found --wait=true --timeout=60s
+  kubectl delete resourceflavor --all --ignore-not-found --wait=true --timeout=60s
   # [END hypercomputer_tpu_train_qwen3_30b_a3b_delete_jobs]
 else
   echo "Cluster ${CLUSTER_NAME} not reachable. Skipping Kubernetes resource deletion."
@@ -49,7 +51,7 @@ echo "[$(date)] ==================== Destroying the cluster... =================
 destroy_failed=false
 # If ./gcluster exists and is executable, and if a directory named ${CLUSTER_NAME} exists
 if [ -x ./gcluster ] && [ -d "${CLUSTER_NAME}" ]; then
-  if ! ./gcluster destroy "${CLUSTER_NAME}" --auto-approve --download-dependencies; then
+  if ! ./gcluster destroy "${CLUSTER_NAME:?}" --robust --auto-approve --download-dependencies; then
     destroy_failed=true
     echo "Error: gcluster destroy failed. Keeping the Terraform state and deployment files so that you can rerun it." >&2
   fi
@@ -57,12 +59,15 @@ else
   echo "Cluster Toolkit binary or deployment directory not found. Skipping gcluster destroy."
 fi
 
-echo "[$(date)] ==================== Checking reservation usage... ===================="
-# [START hypercomputer_tpu_train_qwen3_30b_a3b_check_reservation]
-gcloud compute reservations describe "${RESERVATION_NAME}" \
-  --zone="${ZONE}" --project="${PROJECT_ID}" \
+echo "[$(date)] ==================== Verifying that cluster resources are deleted... ===================="
+# [START hypercomputer_tpu_train_qwen3_30b_a3b_verify_cleanup]
+gcloud container clusters list --project="${PROJECT_ID:?}" --filter="name=${CLUSTER_NAME:?}"
+gcloud compute networks list --project="${PROJECT_ID:?}" --filter="name:${CLUSTER_NAME:?}*"
+gcloud compute addresses list --project="${PROJECT_ID:?}" --filter="name:${CLUSTER_NAME:?}*"
+gcloud compute reservations describe "${RESERVATION_NAME:?}" \
+  --zone="${ZONE:?}" --project="${PROJECT_ID:?}" \
   --format='yaml(name,status,aggregateReservation)'
-# [END hypercomputer_tpu_train_qwen3_30b_a3b_check_reservation]
+# [END hypercomputer_tpu_train_qwen3_30b_a3b_verify_cleanup]
 
 echo "[$(date)] ==================== Deleting buckets and the Artifact Registry repository... ===================="
 buckets=("${BUCKET_NAME:-}")
@@ -83,7 +88,7 @@ if gcloud artifacts repositories describe "${AR_REPO}" --location "${REGION}" --
 fi
 
 echo "[$(date)] ==================== Removing local files... ===================="
-rm -rf examples community gcluster_bundle_linux_amd64.tgz torchtitan gke-tpu-v6e.yaml ~/qwen3-tokenizer
+rm -rf examples community torchtitan gke-tpu-v6e.yaml "${WORK_DIR:?}/qwen3-tokenizer"
 # Keep the Cluster Toolkit binary and deployment files if gcluster destroy failed
 if [ "${destroy_failed}" = false ]; then
   rm -rf .ghpc "${CLUSTER_NAME}" gcluster "${CLUSTER_NAME}-deployment.yaml"
