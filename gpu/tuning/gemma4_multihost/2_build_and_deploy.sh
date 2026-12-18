@@ -17,15 +17,20 @@
 set -euo pipefail
 
 # 1. Build and Submit
+if [ ! -f cloudbuild.yaml ]; then
+    echo "Error: run this script from the directory containing cloudbuild.yaml." >&2
+    exit 1
+fi
 # [START hypercomputer_gpu_tune_gemma4_multihost_gke_build_submit]
 gcloud builds submit . \
-    --substitutions=_ARTIFACT_REPO_LOCATION="${ARTIFACT_REPO_LOCATION}"
+    --project="${PROJECT_ID:?}" \
+    --substitutions=_ARTIFACT_REPO_LOCATION="${ARTIFACT_REPO_LOCATION:?}"
 # [END hypercomputer_gpu_tune_gemma4_multihost_gke_build_submit]
 echo "[$(date)] ==================== Build finished. ===================="
 
 # 2. Set image name for the job template
 # [START hypercomputer_gpu_tune_gemma4_multihost_gke_set_image_url]
-IMAGE_REGISTRY="${ARTIFACT_REPO_LOCATION}-docker.pkg.dev/${PROJECT_ID}"
+IMAGE_REGISTRY="${ARTIFACT_REPO_LOCATION:?}-docker.pkg.dev/${PROJECT_ID:?}"
 export IMAGE_URL="${IMAGE_REGISTRY}/gemma/finetune-gemma-multihost-gpu:2.0.0"
 # [END hypercomputer_gpu_tune_gemma4_multihost_gke_set_image_url]
 
@@ -33,6 +38,10 @@ export IMAGE_URL="${IMAGE_REGISTRY}/gemma/finetune-gemma-multihost-gpu:2.0.0"
 # Pre-flight: verify the JobSet admission webhook answers reliably before the
 # real apply. During Cloud Build, Autopilot RESIZE_CLUSTER can scale down nodes
 # running konnectivity-agent and cause transient 10s webhook timeouts.
+: "${RESERVATION:?}" "${IMAGE_URL:?}" "${NUM_NODES:?}"
+if kubectl get jobset finetune-jobset >/dev/null 2>&1; then
+    kubectl delete jobset finetune-jobset --ignore-not-found=true
+fi
 echo "Verifying JobSet admission webhook with a server-side dry run..."
 WEBHOOK_READY=false
 LAST_ERROR=""
@@ -61,6 +70,8 @@ DEPLOY_SUCCEEDED=false
 for attempt in $(seq 1 5); do
     set +e
 # [START hypercomputer_gpu_tune_gemma4_multihost_gke_deploy_job]
+: "${RESERVATION:?}" "${IMAGE_URL:?}" "${NUM_NODES:?}"
+kubectl delete jobset finetune-jobset --ignore-not-found=true
 envsubst '${RESERVATION} ${IMAGE_URL} ${NUM_NODES}' < finetune.yaml \
     | kubectl apply -f -
 # [END hypercomputer_gpu_tune_gemma4_multihost_gke_deploy_job]

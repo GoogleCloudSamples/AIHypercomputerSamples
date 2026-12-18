@@ -7,11 +7,11 @@ RUN apt-get update && \
 RUN python3 -m venv /opt/venv
 ENV PATH="/opt/venv/bin:/usr/local/nvidia/bin:$PATH"
 ENV LD_LIBRARY_PATH="/usr/local/nvidia/lib64:$LD_LIBRARY_PATH"
-RUN pip3 install setuptools wheel packaging ninja
-RUN pip3 install torch torchvision torchaudio \
+RUN pip3 install setuptools==84.2.1 wheel==0.48.0 packaging==26.4 ninja==1.13.2
+RUN pip3 install torch==2.11.0+cu128 torchvision==0.26.0+cu128 torchaudio==2.11.0+cu128 \
     --index-url https://download.pytorch.org/whl/cu128
 RUN pip3 install \
-    "transformers>=5.5.0" \
+    transformers==5.24.1 \
     trl==0.29.1 \
     peft==0.18.1 \
     accelerate==1.13.0 \

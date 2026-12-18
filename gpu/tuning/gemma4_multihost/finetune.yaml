@@ -1,16 +1,4 @@
 # [START hypercomputer_gpu_tune_gemma4_multihost_gke_job_yaml]
-apiVersion: resource.k8s.io/v1
-kind: ResourceClaimTemplate
-metadata:
-  name: mrdma
-spec:
-  spec:
-    devices:
-      requests:
-      - name: mrdma
-        exactly:
-          deviceClassName: mrdma.google.com
----
 apiVersion: jobset.x-k8s.io/v1alpha2
 kind: JobSet
 metadata:
@@ -18,7 +6,7 @@ metadata:
   namespace: default
 spec:
   failurePolicy:
-    maxRestarts: 2
+    maxRestarts: 0
   replicatedJobs:
   - name: workers
     replicas: 1
@@ -33,7 +21,7 @@ spec:
               kubectl.kubernetes.io/default-container: finetuner
           spec:
             terminationGracePeriodSeconds: 600
-            restartPolicy: OnFailure
+            restartPolicy: Never
             nodeSelector:
               cloud.google.com/compute-class: "Accelerator"
               cloud.google.com/gke-accelerator: "nvidia-b200"
@@ -61,6 +49,7 @@ spec:
                   --gradient_accumulation_steps 4 \
                   --num_train_epochs 3 \
                   --learning_rate 1e-5 \
+                  --logging_steps 1 \
                   --save_strategy steps \
                   --save_steps 15 \
                   --push_to_hub
