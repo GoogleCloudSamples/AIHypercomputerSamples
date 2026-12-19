@@ -204,3 +204,18 @@ kubectl apply --server-side -k github.com/kubernetes-sigs/lws/config/default?ref
 echo "Waiting for LWS controller to be ready..."
 kubectl wait --for=condition=Available --timeout=300s deployment/lws-controller-manager -n lws-system
 # [END hypercomputer_tpu_infer_qwen3_coder_install_lws]
+
+# Wait for the LWS admission webhook Service to have ready endpoints before creating LeaderWorkerSet (LWS) objects
+echo "Waiting for LWS webhook endpoints to be ready..."
+for attempt in $(seq 1 30); do
+  if [ -n "$(kubectl get endpoints lws-webhook-service -n lws-system \
+      -o jsonpath='{.subsets[*].addresses[*].ip}' 2>/dev/null)" ]; then
+    echo "LWS webhook endpoints are ready."
+    break
+  fi
+  if [ "${attempt}" -eq 30 ]; then
+    echo "Timed out waiting for LWS webhook endpoints."
+    exit 1
+  fi
+  sleep 10
+done
