@@ -17,11 +17,11 @@
 set -euo pipefail
 
 echo "[$(date)] ==================== Creating Artifact Registry repository... ===================="
-if gcloud artifacts repositories describe "$AR_REPO" --location="$REGION" --project="$PROJECT_ID" >/dev/null 2>&1; then
+if gcloud artifacts repositories describe "${AR_REPO:?}" --location="${REGION:?}" --project="${PROJECT_ID:?}" >/dev/null 2>&1; then
   echo "Artifact Registry repository ${AR_REPO} already exists. Skipping creation."
 else
   # [START hypercomputer_tpu_train_qwen3_30b_a3b_create_repository]
-  gcloud artifacts repositories create "${AR_REPO}" --repository-format=docker --location="${REGION}" --project="${PROJECT_ID}"
+  gcloud artifacts repositories create "${AR_REPO:?}" --repository-format=docker --location="${REGION:?}" --project="${PROJECT_ID:?}"
   # [END hypercomputer_tpu_train_qwen3_30b_a3b_create_repository]
 fi
 
@@ -47,8 +47,8 @@ EOF
 
 echo "[$(date)] ==================== Building and pushing ${WORKLOAD_IMAGE}... ===================="
 # [START hypercomputer_tpu_train_qwen3_30b_a3b_build_image]
-gcloud builds submit --project "${PROJECT_ID}" --region "${REGION}" \
-  --config cloudbuild.yaml --substitutions=_IMAGE="${WORKLOAD_IMAGE}" .
+gcloud builds submit --project "${PROJECT_ID:?}" --region "${REGION:?}" \
+  --config cloudbuild.yaml --substitutions=_IMAGE="${WORKLOAD_IMAGE:?}" .
 # [END hypercomputer_tpu_train_qwen3_30b_a3b_build_image]
 
 echo "[$(date)] ==================== Image build completed ===================="

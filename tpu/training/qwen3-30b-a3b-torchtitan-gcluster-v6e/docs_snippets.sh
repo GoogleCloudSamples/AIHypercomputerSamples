@@ -20,36 +20,45 @@ gcloud auth application-default login
 # [END hypercomputer_tpu_train_qwen3_30b_a3b_authenticate]
 
 # [START hypercomputer_tpu_train_qwen3_30b_a3b_install_cluster_toolkit]
-cd ~
-curl -L -O "https://github.com/GoogleCloudPlatform/cluster-toolkit/releases/download/v${CTK_VERSION}/gcluster_bundle_linux_amd64.tgz"
-mkdir -p ~/cluster-toolkit && tar -xzf gcluster_bundle_linux_amd64.tgz -C ~/cluster-toolkit
-cd ~/cluster-toolkit && ./gcluster --version
+OS=$(uname -s | tr '[:upper:]' '[:lower:]')
+case "${OS}" in
+  darwin) OS="mac" ;;
+esac
+ARCH=$(uname -m)
+case "${ARCH}" in
+  x86_64) ARCH="amd64" ;;
+  arm64|aarch64) ARCH="arm64" ;;
+esac
+mkdir -p "${WORK_DIR:?}/cluster-toolkit"
+curl -fsSL "https://github.com/GoogleCloudPlatform/cluster-toolkit/releases/download/${CLUSTER_TOOLKIT_VERSION:?}/gcluster_bundle_${OS}_${ARCH}.tgz" \
+  | tar -xz -C "${WORK_DIR:?}/cluster-toolkit"
+"${WORK_DIR:?}/cluster-toolkit/gcluster" --version
 # [END hypercomputer_tpu_train_qwen3_30b_a3b_install_cluster_toolkit]
 
 # [START hypercomputer_tpu_train_qwen3_30b_a3b_clone_torchtitan_home]
-cd ~
+cd "${WORK_DIR:?}"
 git clone --depth 1 --branch torch-tpu-v0.2.0 https://github.com/google-pytorch/torchtitan.git
 cd torchtitan
 # [END hypercomputer_tpu_train_qwen3_30b_a3b_clone_torchtitan_home]
 
 # [START hypercomputer_tpu_train_qwen3_30b_a3b_cd_cluster_toolkit]
-cd ~/cluster-toolkit
+cd "${WORK_DIR:?}/cluster-toolkit"
 # [END hypercomputer_tpu_train_qwen3_30b_a3b_cd_cluster_toolkit]
 
-# [START hypercomputer_tpu_train_qwen3_30b_a3b_watch_job]
-cd ~/cluster-toolkit
-# Check the job status
-./gcluster job list
-# Stream logs from the rank-0 Pod only
-./gcluster job logs "${WORKLOAD_NAME}" --main-only -f
-# [END hypercomputer_tpu_train_qwen3_30b_a3b_watch_job]
+# [START hypercomputer_tpu_train_qwen3_30b_a3b_stream_logs]
+kubectl logs -f \
+  -l "jobset.sigs.k8s.io/jobset-name=${WORKLOAD_NAME:?},batch.kubernetes.io/job-completion-index=0,jobset.sigs.k8s.io/job-index=0" \
+  -c workload-container
+# [END hypercomputer_tpu_train_qwen3_30b_a3b_stream_logs]
 
 # [START hypercomputer_tpu_train_qwen3_30b_a3b_destroy_cluster_home]
-cd ~/cluster-toolkit
-./gcluster destroy "${CLUSTER_NAME}" --auto-approve --download-dependencies
+cd "${WORK_DIR:?}/cluster-toolkit"
+./gcluster destroy "${CLUSTER_NAME:?}" --robust --auto-approve --download-dependencies
 # [END hypercomputer_tpu_train_qwen3_30b_a3b_destroy_cluster_home]
 
 # [START hypercomputer_tpu_train_qwen3_30b_a3b_delete_resources]
-gcloud storage rm -r "gs://${BUCKET_NAME}" "gs://${TF_STATE_BUCKET}"
-gcloud artifacts repositories delete "${AR_REPO}" --location "${REGION}" --quiet
+gcloud storage rm -r "gs://${BUCKET_NAME:?}" "gs://${TF_STATE_BUCKET:?}"
+gcloud artifacts repositories delete "${AR_REPO:?}" --location "${REGION:?}" --project "${PROJECT_ID:?}" --quiet
+cd ~
+rm -rf "${WORK_DIR:?}"
 # [END hypercomputer_tpu_train_qwen3_30b_a3b_delete_resources]

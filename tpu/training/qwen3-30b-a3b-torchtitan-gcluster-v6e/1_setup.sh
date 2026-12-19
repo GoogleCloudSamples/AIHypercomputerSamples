@@ -29,10 +29,20 @@ if [ -z "${HF_TOKEN:-}" ] || [ "${HF_TOKEN}" = "YOUR_HF_TOKEN" ]; then
   exit 1
 fi
 
-echo "[$(date)] ==================== Installing Cluster Toolkit... ===================="
-# Download the prebuilt Cluster Toolkit bundle into the sample directory
-curl -fsSL -O "https://github.com/GoogleCloudPlatform/cluster-toolkit/releases/download/v${CTK_VERSION}/gcluster_bundle_linux_amd64.tgz"
-tar -xzf gcluster_bundle_linux_amd64.tgz
+echo "[$(date)] ==================== Installing Cluster Toolkit ${CLUSTER_TOOLKIT_VERSION:?}... ===================="
+# Download and extract the prebuilt Cluster Toolkit bundle for this OS and CPU
+# architecture into the sample directory. The macOS bundles are named "mac".
+OS=$(uname -s | tr '[:upper:]' '[:lower:]')
+case "${OS}" in
+  darwin) OS="mac" ;;
+esac
+ARCH=$(uname -m)
+case "${ARCH}" in
+  x86_64) ARCH="amd64" ;;
+  arm64|aarch64) ARCH="arm64" ;;
+esac
+curl -fsSL "https://github.com/GoogleCloudPlatform/cluster-toolkit/releases/download/${CLUSTER_TOOLKIT_VERSION:?}/gcluster_bundle_${OS}_${ARCH}.tgz" \
+  | tar -xz
 ./gcluster --version
 
 echo "[$(date)] ==================== Cluster Toolkit is installed ===================="
