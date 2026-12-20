@@ -22,10 +22,20 @@ gcloud auth login --no-launch-browser
 gcloud auth application-default login --no-launch-browser
 gcloud config set project "${PROJECT:?}"
 gcloud auth application-default set-quota-project "${PROJECT:?}"
-
-gcloud auth configure-docker gcr.io --quiet
-gcloud auth configure-docker "${REGION:?}-docker.pkg.dev" --quiet
 # [END hypercomputer_tpu_tune_qwen3_30b_rl_authenticate]
+
+# [START hypercomputer_tpu_tune_qwen3_30b_rl_auth_login]
+gcloud auth login --no-launch-browser
+# [END hypercomputer_tpu_tune_qwen3_30b_rl_auth_login]
+
+# [START hypercomputer_tpu_tune_qwen3_30b_rl_auth_adc]
+gcloud auth application-default login --no-launch-browser
+# [END hypercomputer_tpu_tune_qwen3_30b_rl_auth_adc]
+
+# [START hypercomputer_tpu_tune_qwen3_30b_rl_configure_project]
+gcloud config set project "${PROJECT:?}"
+gcloud auth application-default set-quota-project "${PROJECT:?}"
+# [END hypercomputer_tpu_tune_qwen3_30b_rl_configure_project]
 
 # [START hypercomputer_tpu_tune_qwen3_30b_rl_copy_blueprint]
 cp examples/gke-tpu-v6e/gke-tpu-v6e-advanced.yaml .
@@ -121,7 +131,7 @@ PY
 # [END hypercomputer_tpu_tune_qwen3_30b_rl_convert_model_logs]
 
 # [START hypercomputer_tpu_tune_qwen3_30b_rl_verify_converted_model]
-gcloud storage ls -r "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/max-text-format/"
+gcloud storage ls "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/max-text-format/0/"
 # [END hypercomputer_tpu_tune_qwen3_30b_rl_verify_converted_model]
 
 # [START hypercomputer_tpu_tune_qwen3_30b_rl_train_logs_v2]
@@ -146,7 +156,7 @@ kubectl logs -f \
 # [END hypercomputer_tpu_tune_qwen3_30b_rl_train_logs_v2]
 
 # [START hypercomputer_tpu_tune_qwen3_30b_rl_verify_training_checkpoints]
-gcloud storage ls -r "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/trained/${RUN_NAME:?}/checkpoints/actor/"
+gcloud storage ls "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/trained/${RUN_NAME:?}/checkpoints/actor/${NUM_BATCHES:?}/"
 # [END hypercomputer_tpu_tune_qwen3_30b_rl_verify_training_checkpoints]
 
 # [START hypercomputer_tpu_tune_qwen3_30b_rl_convert_hf_logs]
@@ -187,6 +197,7 @@ for _sa in "${CLUSTER_NAME}-gke-wl-sa" "${CLUSTER_NAME}-gke-np-sa"; do
 done
 if [ "${_err}" -eq 0 ]; then
   rm -rf .ghpc "${CLUSTER_NAME}" gke-tpu-v6e-advanced.yaml gke-templates
+  echo "Cleanup complete."
 fi
 [ "${_err}" -eq 0 ]
 # [END hypercomputer_tpu_tune_qwen3_30b_rl_cleanup_storage_v2]
