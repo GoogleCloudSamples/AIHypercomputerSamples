@@ -19,6 +19,14 @@ gcloud auth login
 gcloud auth application-default login
 # [END hypercomputer_tpu_train_muse_glimmer_30b_authenticate]
 
+# [START hypercomputer_tpu_train_muse_glimmer_30b_auth_login]
+gcloud auth login
+# [END hypercomputer_tpu_train_muse_glimmer_30b_auth_login]
+
+# [START hypercomputer_tpu_train_muse_glimmer_30b_auth_adc]
+gcloud auth application-default login
+# [END hypercomputer_tpu_train_muse_glimmer_30b_auth_adc]
+
 # [START hypercomputer_tpu_train_muse_glimmer_30b_install_cluster_toolkit]
 OS=$(uname -s | tr '[:upper:]' '[:lower:]')
 case "${OS}" in
