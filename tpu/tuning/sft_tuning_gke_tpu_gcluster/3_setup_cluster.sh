@@ -110,6 +110,10 @@ if "name: hf-secret" not in js:
     js_p.write_text(js)
 PY
 
+# Configure Docker credentials required by gcluster job submit
+gcloud auth configure-docker gcr.io --quiet
+gcloud auth configure-docker "${REGION:?}-docker.pkg.dev" --quiet
+
 # Grant storage.admin to GKE service accounts
 add_iam_binding_with_retry "serviceAccount:${CLUSTER_NAME:?}-gke-wl-sa@${PROJECT}.iam.gserviceaccount.com" "roles/storage.admin"
 add_iam_binding_with_retry "serviceAccount:${CLUSTER_NAME:?}-gke-np-sa@${PROJECT}.iam.gserviceaccount.com" "roles/storage.admin"
