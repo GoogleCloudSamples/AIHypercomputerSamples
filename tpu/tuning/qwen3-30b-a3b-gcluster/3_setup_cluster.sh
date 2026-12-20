@@ -18,6 +18,8 @@ set -euo pipefail
 
 echo "[$(date)] ==================== Preparing gcluster blueprint... ===================="
 echo "[$(date)] ==================== Configuring blueprint... ===================="
+gcloud auth configure-docker gcr.io --quiet
+gcloud auth configure-docker "${REGION:?}-docker.pkg.dev" --quiet
 
 cp examples/gke-tpu-v6e/gke-tpu-v6e-advanced.yaml .
 python3 - gke-tpu-v6e-advanced.yaml <<'PY'
