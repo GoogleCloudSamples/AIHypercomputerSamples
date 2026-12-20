@@ -49,7 +49,6 @@ fi
 
 echo "[$(date)] ==================== Destroying the cluster... ===================="
 destroy_failed=false
-ctk_dir=""
 if [ -x ./gcluster ] && [ -d "${CLUSTER_NAME}" ]; then
   if ! ./gcluster destroy "${CLUSTER_NAME:?}" --robust --auto-approve --download-dependencies; then
     destroy_failed=true

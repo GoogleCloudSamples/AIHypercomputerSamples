@@ -89,8 +89,7 @@ while true; do
     break
   fi
 
-  if [ "${failed}" = "True" ] || [ "${count}" -ge "${LIMIT}" ] || \
-     { [ "${submit_rc}" -ne 0 ] && ! kubectl get jobset "${WORKLOAD_NAME}" >/dev/null 2>&1; }; then
+  if [ "${failed}" = "True" ] || [ "${count}" -ge "${LIMIT}" ]; then
     echo "[$(date)] Error: JobSet ${WORKLOAD_NAME} did not complete successfully." >&2
     kubectl describe jobset "${WORKLOAD_NAME}" >&2 || true
     kubectl get pods -l "jobset.sigs.k8s.io/jobset-name=${WORKLOAD_NAME}" >&2 || true
@@ -101,10 +100,5 @@ while true; do
   sleep 15
   count=$((count + 1))
 done
-
-if [ "${submit_rc}" -ne 0 ]; then
-  echo "[$(date)] Error: gcluster job submit exited with status ${submit_rc}." >&2
-  exit "${submit_rc}"
-fi
 
 echo "[$(date)] ==================== Training job completed ===================="
