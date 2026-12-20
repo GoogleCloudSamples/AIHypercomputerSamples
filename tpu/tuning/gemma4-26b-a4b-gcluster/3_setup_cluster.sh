@@ -101,6 +101,10 @@ if "name: hf-secret" not in pw:
     pw_p.write_text(pw)
 PY
 
+# Configure Docker credentials required by gcluster job submit
+gcloud auth configure-docker gcr.io --quiet
+gcloud auth configure-docker "${REGION:?}-docker.pkg.dev" --quiet
+
 # Configure IAM for the service accounts created by cluster-toolkit
 gcloud projects add-iam-policy-binding "${PROJECT:?}" --member="serviceAccount:${CLUSTER_NAME:?}-gke-wl-sa@${PROJECT}.iam.gserviceaccount.com" --role="roles/storage.admin" --condition=None --quiet
 gcloud projects add-iam-policy-binding "${PROJECT:?}" --member="serviceAccount:${CLUSTER_NAME:?}-gke-np-sa@${PROJECT}.iam.gserviceaccount.com" --role="roles/storage.admin" --condition=None --quiet
