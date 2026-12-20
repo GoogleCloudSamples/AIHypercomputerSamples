@@ -83,16 +83,12 @@ echo "Inspecting Cloud Storage dataset and checkpoints..."
 # [START hypercomputer_gpu_train_qwen_megatron_gke_verify_checkpoints]
 export TRAINING_BUCKET="$(kubectl get pv -o jsonpath='{.items[?(@.spec.storageClassName=="gcsfusecsi-training")].spec.csi.volumeHandle}')"
 export CHECKPOINT_BUCKET="$(kubectl get pv -o jsonpath='{.items[?(@.spec.storageClassName=="gcsfusecsi-checkpointing")].spec.csi.volumeHandle}')"
-gcloud storage ls "gs://${TRAINING_BUCKET}/dataset/"
-gcloud storage ls "gs://${CHECKPOINT_BUCKET}/qwen3-30b-a3b/"
-# [START_EXCLUDE silent]
-set +o pipefail
-# [END_EXCLUDE]
-gcloud storage ls "gs://${CHECKPOINT_BUCKET}/qwen3-30b-a3b/iter_0000025/" | head -n 25
-gcloud storage ls "gs://${CHECKPOINT_BUCKET}/qwen3-30b-a3b/iter_0000050/" | head -n 25
-# [START_EXCLUDE silent]
-set -o pipefail
-# [END_EXCLUDE]
+gcloud storage ls "gs://${TRAINING_BUCKET}/dataset/" | tee /tmp/training-dataset.txt
+gcloud storage ls "gs://${CHECKPOINT_BUCKET}/qwen3-30b-a3b/" | tee /tmp/checkpoint-root.txt
+gcloud storage ls "gs://${CHECKPOINT_BUCKET}/qwen3-30b-a3b/iter_0000025/" > /tmp/checkpoint-iter25.txt
+head -n 25 /tmp/checkpoint-iter25.txt
+gcloud storage ls "gs://${CHECKPOINT_BUCKET}/qwen3-30b-a3b/iter_0000050/" > /tmp/checkpoint-iter50.txt
+head -n 25 /tmp/checkpoint-iter50.txt
 # [END hypercomputer_gpu_train_qwen_megatron_gke_verify_checkpoints]
 
 echo "Initial 50-iteration pre-training completed."

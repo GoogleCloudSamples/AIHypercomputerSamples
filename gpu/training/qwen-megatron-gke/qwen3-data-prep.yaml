@@ -109,6 +109,7 @@ spec:
           mountPath: /training-data
         resources:
           limits:
+            # Requests GPU to schedule the job on an A4 node, utilizing its high CPU count.
             nvidia.com/gpu: 1
           requests:
             nvidia.com/gpu: 1

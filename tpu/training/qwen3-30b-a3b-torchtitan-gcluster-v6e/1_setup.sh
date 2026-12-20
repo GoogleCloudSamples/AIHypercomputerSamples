@@ -29,16 +29,9 @@ if [ -z "${HF_TOKEN:-}" ] || [ "${HF_TOKEN}" = "YOUR_HF_TOKEN" ]; then
   exit 1
 fi
 
-if [ "${USE_FLEX_START:-false}" != "true" ] && [ "${USE_SPOT:-false}" != "true" ] && \
-   [ -n "${RESERVATION_NAME:-}" ] && [ "${RESERVATION_NAME}" != "none" ] && \
-   [[ "${RESERVATION_NAME}" != YOUR_* && "${RESERVATION_NAME}" != */* ]]; then
-  echo "[$(date)] ==================== Verifying reservation ${RESERVATION_NAME}... ===================="
-  gcloud compute reservations describe "${RESERVATION_NAME}" --zone="${ZONE:?}" --project="${PROJECT_ID:?}" >/dev/null
-fi
-
-echo "[$(date)] ==================== Installing Cluster Toolkit... ===================="
+echo "[$(date)] ==================== Installing Cluster Toolkit ${CLUSTER_TOOLKIT_VERSION:?}... ===================="
 # Download and extract the prebuilt Cluster Toolkit bundle for this OS and CPU
-# architecture into the sample directory.
+# architecture into the sample directory. The macOS bundles are named "mac".
 OS=$(uname -s | tr '[:upper:]' '[:lower:]')
 case "${OS}" in
   darwin) OS="mac" ;;
@@ -48,7 +41,7 @@ case "${ARCH}" in
   x86_64) ARCH="amd64" ;;
   arm64|aarch64) ARCH="arm64" ;;
 esac
-curl -fsSL "https://github.com/GoogleCloudPlatform/cluster-toolkit/releases/download/v${CTK_VERSION:?}/gcluster_bundle_${OS}_${ARCH}.tgz" \
+curl -fsSL "https://github.com/GoogleCloudPlatform/cluster-toolkit/releases/download/${CLUSTER_TOOLKIT_VERSION:?}/gcluster_bundle_${OS}_${ARCH}.tgz" \
   | tar -xz
 ./gcluster --version
 
