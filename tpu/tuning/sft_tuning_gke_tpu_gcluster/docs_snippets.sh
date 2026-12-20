@@ -52,10 +52,20 @@ gcloud auth login --no-launch-browser
 gcloud auth application-default login --no-launch-browser
 gcloud config set project "${PROJECT:?}"
 gcloud auth application-default set-quota-project "${PROJECT:?}"
-
-gcloud auth configure-docker gcr.io --quiet
-gcloud auth configure-docker "${REGION:?}-docker.pkg.dev" --quiet
 # [END hypercomputer_tpu_sft_gcluster_configure_auth]
+
+# [START hypercomputer_tpu_sft_gcluster_auth_login]
+gcloud auth login --no-launch-browser
+# [END hypercomputer_tpu_sft_gcluster_auth_login]
+
+# [START hypercomputer_tpu_sft_gcluster_auth_adc]
+gcloud auth application-default login --no-launch-browser
+# [END hypercomputer_tpu_sft_gcluster_auth_adc]
+
+# [START hypercomputer_tpu_sft_gcluster_configure_project]
+gcloud config set project "${PROJECT:?}"
+gcloud auth application-default set-quota-project "${PROJECT:?}"
+# [END hypercomputer_tpu_sft_gcluster_configure_project]
 
 # [START hypercomputer_tpu_sft_gcluster_configure_defaults]
 gcloud container clusters get-credentials "${CLUSTER_NAME:?}" --location="${REGION:?}" --project="${PROJECT:?}"
@@ -97,7 +107,7 @@ PY
 # [END hypercomputer_tpu_sft_gcluster_convert_model_logs]
 
 # [START hypercomputer_tpu_sft_gcluster_verify_converted_model]
-gcloud storage ls -r "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/max-text-format/"
+gcloud storage ls "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/max-text-format/0/"
 # [END hypercomputer_tpu_sft_gcluster_verify_converted_model]
 
 # [START hypercomputer_tpu_sft_gcluster_train_logs]
@@ -108,8 +118,17 @@ gcloud storage ls -r "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/max-text-format/"
 ./gcluster job logs "${SFT_JOB_NAME:?}" --main-only -f
 # [END hypercomputer_tpu_sft_gcluster_train_logs]
 
+# [START hypercomputer_tpu_sft_gcluster_list_jobs]
+./gcluster job list
+# [END hypercomputer_tpu_sft_gcluster_list_jobs]
+
+# [START hypercomputer_tpu_sft_gcluster_stream_train_logs]
+export SFT_JOB_NAME="YOUR_SFT_JOB_NAME"
+./gcluster job logs "${SFT_JOB_NAME:?}" --main-only -f
+# [END hypercomputer_tpu_sft_gcluster_stream_train_logs]
+
 # [START hypercomputer_tpu_sft_gcluster_verify_training_checkpoints]
-gcloud storage ls -r "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/trained/${RUN_NAME:?}/checkpoints/${STEPS:?}/model_params/"
+gcloud storage ls "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/trained/${RUN_NAME:?}/checkpoints/${STEPS:?}/model_params/"
 # [END hypercomputer_tpu_sft_gcluster_verify_training_checkpoints]
 
 # [START hypercomputer_tpu_sft_gcluster_convert_hf_logs]
@@ -127,5 +146,6 @@ gcloud storage ls -r -l --readable-sizes "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/h
 # [START hypercomputer_tpu_sft_gcluster_cleanup_storage_v2]
 ./gcluster destroy "${CLUSTER_NAME:?}" --robust --auto-approve && \
   gcloud storage rm -r "gs://${GCS_BUCKET:?}" && \
-  rm -rf .ghpc "${CLUSTER_NAME:?}" tmp gke-templates
+  rm -rf .ghpc "${CLUSTER_NAME:?}" tmp gke-templates && \
+  echo "Cleanup complete."
 # [END hypercomputer_tpu_sft_gcluster_cleanup_storage_v2]
