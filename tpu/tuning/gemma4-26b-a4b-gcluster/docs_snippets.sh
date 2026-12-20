@@ -22,10 +22,20 @@ gcloud auth login --no-launch-browser
 gcloud auth application-default login --no-launch-browser
 gcloud config set project "${PROJECT:?}"
 gcloud auth application-default set-quota-project "${PROJECT:?}"
-
-gcloud auth configure-docker gcr.io --quiet
-gcloud auth configure-docker "${REGION:?}-docker.pkg.dev" --quiet
 # [END hypercomputer_tpu_tune_gemma4_26b_rl_authenticate]
+
+# [START hypercomputer_tpu_tune_gemma4_26b_rl_auth_login]
+gcloud auth login --no-launch-browser
+# [END hypercomputer_tpu_tune_gemma4_26b_rl_auth_login]
+
+# [START hypercomputer_tpu_tune_gemma4_26b_rl_auth_adc]
+gcloud auth application-default login --no-launch-browser
+# [END hypercomputer_tpu_tune_gemma4_26b_rl_auth_adc]
+
+# [START hypercomputer_tpu_tune_gemma4_26b_rl_configure_project]
+gcloud config set project "${PROJECT:?}"
+gcloud auth application-default set-quota-project "${PROJECT:?}"
+# [END hypercomputer_tpu_tune_gemma4_26b_rl_configure_project]
 
 # [START hypercomputer_tpu_tune_gemma4_26b_rl_create_cluster]
 TMP_DIR=$(mktemp -d)
@@ -102,7 +112,7 @@ PY
 # [END hypercomputer_tpu_tune_gemma4_26b_rl_convert_model_logs]
 
 # [START hypercomputer_tpu_tune_gemma4_26b_rl_verify_converted_model]
-gcloud storage ls -r "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/max-text-format/"
+gcloud storage ls "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/max-text-format/0/"
 # [END hypercomputer_tpu_tune_gemma4_26b_rl_verify_converted_model]
 
 # [START hypercomputer_tpu_tune_gemma4_26b_rl_train_logs_v2]
@@ -127,7 +137,7 @@ kubectl logs -f \
 # [END hypercomputer_tpu_tune_gemma4_26b_rl_train_logs_v2]
 
 # [START hypercomputer_tpu_tune_gemma4_26b_rl_verify_training_checkpoints]
-gcloud storage ls -r "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/trained/${RUN_NAME:?}/checkpoints/actor/"
+gcloud storage ls "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/trained/${RUN_NAME:?}/checkpoints/actor/${NUM_BATCHES:?}/"
 # [END hypercomputer_tpu_tune_gemma4_26b_rl_verify_training_checkpoints]
 
 # [START hypercomputer_tpu_tune_gemma4_26b_rl_convert_hf_logs]
@@ -145,5 +155,6 @@ gcloud storage ls -r -l --readable-sizes "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/h
 # [START hypercomputer_tpu_tune_gemma4_26b_rl_cleanup_storage_v2]
 ./gcluster destroy "${CLUSTER_NAME:?}" --robust --auto-approve && \
   gcloud storage rm -r "gs://${GCS_BUCKET:?}" && \
-  rm -rf .ghpc "${CLUSTER_NAME:?}" gke-templates
+  rm -rf .ghpc "${CLUSTER_NAME:?}" gke-templates && \
+  echo "Cleanup complete."
 # [END hypercomputer_tpu_tune_gemma4_26b_rl_cleanup_storage_v2]
