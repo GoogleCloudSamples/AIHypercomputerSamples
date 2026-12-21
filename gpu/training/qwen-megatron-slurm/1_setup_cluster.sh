@@ -67,11 +67,11 @@ if gcloud storage buckets describe "gs://${ARCHIVE_BUCKET:?}" --project="${PROJE
   PROJECT_NUMBER="$(gcloud projects describe "${PROJECT_ID:?}" --format='value(projectNumber)')"
   gcloud storage buckets add-iam-policy-binding "gs://${ARCHIVE_BUCKET}" \
     --member="serviceAccount:${PROJECT_NUMBER:?}-compute@developer.gserviceaccount.com" \
-    --role="roles/storage.objectAdmin" || {
+    --role="roles/storage.objectUser" || {
     sleep 5
     gcloud storage buckets add-iam-policy-binding "gs://${ARCHIVE_BUCKET}" \
       --member="serviceAccount:${PROJECT_NUMBER:?}-compute@developer.gserviceaccount.com" \
-      --role="roles/storage.objectAdmin"
+      --role="roles/storage.objectUser"
   }
 else
 # [START hypercomputer_gpu_train_qwen_megatron_slurm_archive_bucket_create]
@@ -85,11 +85,11 @@ gcloud storage buckets create "gs://${ARCHIVE_BUCKET:?}" \
 PROJECT_NUMBER="$(gcloud projects describe "${PROJECT_ID:?}" --format='value(projectNumber)')"
 gcloud storage buckets add-iam-policy-binding "gs://${ARCHIVE_BUCKET:?}" \
   --member="serviceAccount:${PROJECT_NUMBER:?}-compute@developer.gserviceaccount.com" \
-  --role="roles/storage.objectAdmin" || {
+  --role="roles/storage.objectUser" || {
   sleep 5
   gcloud storage buckets add-iam-policy-binding "gs://${ARCHIVE_BUCKET:?}" \
     --member="serviceAccount:${PROJECT_NUMBER:?}-compute@developer.gserviceaccount.com" \
-    --role="roles/storage.objectAdmin"
+    --role="roles/storage.objectUser"
 }
 # [END hypercomputer_gpu_train_qwen_megatron_slurm_archive_bucket_create]
 fi

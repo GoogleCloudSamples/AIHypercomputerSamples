@@ -45,7 +45,7 @@ gcloud auth application-default login
   for role in roles/compute.instanceAdmin.v1 roles/iam.serviceAccountUser roles/logging.logWriter roles/monitoring.metricWriter roles/storage.objectViewer; do
     grep -Fxq "${role}" <<< "${POLICY}" || MISSING+=("${role}")
   done
-  if (( ${#MISSING[@]} == 0 )); then
+  if [[ -z "${MISSING[*]:-}" ]]; then
     echo "OK: Compute Engine default service account has all 5 required roles."
   else
     echo "WARNING: Compute Engine default service account (${PROJECT_NUMBER}-compute@developer.gserviceaccount.com) is missing: ${MISSING[*]}" >&2

@@ -44,7 +44,7 @@ Before you run this sample, ensure you have the following:
   - Service Account User (`roles/iam.serviceAccountUser`)
   - Service Usage Admin (`roles/serviceusage.serviceUsageAdmin`), or Service Usage Consumer (`roles/serviceusage.serviceUsageConsumer`) if all required APIs are already enabled
   - Monitoring Viewer (`roles/monitoring.viewer`)
-* If your organization disables the basic Editor role on the Compute Engine default service account (`PROJECT_NUMBER-compute@developer.gserviceaccount.com`), verify that it holds Compute Instance Admin (v1) (`roles/compute.instanceAdmin.v1`), Service Account User (`roles/iam.serviceAccountUser`), Logs Writer (`roles/logging.logWriter`), Monitoring Metric Writer (`roles/monitoring.metricWriter`), and Storage Object Viewer (`roles/storage.objectViewer`). `1_setup_cluster.sh` grants bucket-level Storage Object Admin (`roles/storage.objectAdmin`) on `gs://${ARCHIVE_BUCKET}` automatically.
+* If your organization disables the basic Editor role on the Compute Engine default service account (`PROJECT_NUMBER-compute@developer.gserviceaccount.com`), verify that it holds Compute Instance Admin (v1) (`roles/compute.instanceAdmin.v1`), Service Account User (`roles/iam.serviceAccountUser`), Logs Writer (`roles/logging.logWriter`), Monitoring Metric Writer (`roles/monitoring.metricWriter`), and Storage Object Viewer (`roles/storage.objectViewer`). `1_setup_cluster.sh` grants bucket-level Storage Object User (`roles/storage.objectUser`) on `gs://${ARCHIVE_BUCKET}` automatically.
 * If your reservation is shared from another host project (`projects/HOST_PROJECT_ID/reservations/...`), Compute Instance Admin (v1) (`roles/compute.instanceAdmin.v1`) on the reservation host project.
 
 ## Run the sample
