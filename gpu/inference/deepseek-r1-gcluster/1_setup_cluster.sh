@@ -19,7 +19,6 @@ set -euo pipefail
 : "${CLUSTER_TOOLKIT_VERSION:?CLUSTER_TOOLKIT_VERSION must be set (see 0_env.sh)}"
 
 echo "Running preflight checks..."
-# [START hypercomputer_gpu_infer_deepseek_r1_preflight]
 (
   set -e
   for _cmd in gcloud kubectl envsubst openssl curl tar; do
@@ -32,12 +31,13 @@ echo "Running preflight checks..."
   [[ "${CLUSTER_NAME}" =~ ^[a-z]([a-z0-9-]{0,18}[a-z0-9])?$ ]] || { echo "Error: CLUSTER_NAME must be 1-20 lowercase letters, numbers, or hyphens, starting with a letter." >&2; exit 1; }
   [[ "${ZONE}" == "${REGION}-"* ]] || { echo "Error: ZONE (${ZONE}) must be in REGION (${REGION})." >&2; exit 1; }
   [ "$(printf '%s' "${TERRAFORM_BUCKET}" | wc -c)" -le 63 ] || { echo "Error: TERRAFORM_BUCKET (${TERRAFORM_BUCKET}) exceeds 63 characters." >&2; exit 1; }
-  curl -fsSL --retry 3 -H "Authorization: Bearer ${HF_TOKEN}" "https://huggingface.co/api/whoami-v2" >/dev/null
-  if [ "${USE_FLEX_START:-false}" != "true" ] && [ "${USE_SPOT:-false}" != "true" ] && \
-     [ -n "${RESERVATION_NAME:-}" ] && [[ "${RESERVATION_NAME}" != YOUR_* && "${RESERVATION_NAME}" != "none" && "${RESERVATION_NAME}" != */* ]]; then
-    gcloud compute reservations describe "${RESERVATION_NAME}" --zone="${ZONE}" --project="${PROJECT_ID}" >/dev/null
-  fi
 )
+# [START hypercomputer_gpu_infer_deepseek_r1_preflight]
+curl -fsSL --retry 3 -H "Authorization: Bearer ${HF_TOKEN:?}" "https://huggingface.co/api/whoami-v2" >/dev/null
+if [ "${USE_FLEX_START:-false}" != "true" ] && [ "${USE_SPOT:-false}" != "true" ] && \
+   [ -n "${RESERVATION_NAME:-}" ] && [[ "${RESERVATION_NAME}" != YOUR_* && "${RESERVATION_NAME}" != "none" && "${RESERVATION_NAME}" != */* ]]; then
+  gcloud compute reservations describe "${RESERVATION_NAME}" --zone="${ZONE:?}" --project="${PROJECT_ID:?}" >/dev/null
+fi
 # [END hypercomputer_gpu_infer_deepseek_r1_preflight]
 
 echo "Downloading Cluster Toolkit ${CLUSTER_TOOLKIT_VERSION}..."

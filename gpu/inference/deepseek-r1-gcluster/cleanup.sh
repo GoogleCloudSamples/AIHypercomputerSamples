@@ -43,18 +43,28 @@ cleanup_anp_firewalls() {
 cleanup_err=0
 
 # [START hypercomputer_gpu_infer_deepseek_r1_workload_cleanup]
+# [START_EXCLUDE silent]
 if gcloud container clusters get-credentials "${CLUSTER_NAME:?}" --location="${REGION:?}" --project="${PROJECT_ID:?}"; then
-  kubectl delete pod vllm-bench-8k-1k --ignore-not-found
-  if kubectl get crd jobsets.jobset.x-k8s.io >/dev/null 2>&1; then
-    kubectl delete jobset vllm-r1 --ignore-not-found
-  fi
-  kubectl delete service vllm-r1-leader --ignore-not-found
-  kubectl delete job download-deepseek-r1 --ignore-not-found
-  if kubectl get pod -l app=vllm-r1 -o name 2>/dev/null | grep -q .; then
-    kubectl wait --for=delete pod -l app=vllm-r1 --timeout=120s
-  fi
-  kubectl delete secret hf-secret ray-auth-secret --ignore-not-found
+# [END_EXCLUDE]
+kubectl delete pod vllm-bench-8k-1k --ignore-not-found
+# [START_EXCLUDE silent]
+if kubectl get crd jobsets.jobset.x-k8s.io >/dev/null 2>&1; then
+# [END_EXCLUDE]
+kubectl delete jobset vllm-r1 --ignore-not-found
+# [START_EXCLUDE silent]
 fi
+# [END_EXCLUDE]
+kubectl delete service vllm-r1-leader --ignore-not-found
+kubectl delete job download-deepseek-r1 --ignore-not-found
+# [START_EXCLUDE silent]
+if kubectl get pod -l app=vllm-r1 -o name 2>/dev/null | grep -q .; then
+  kubectl wait --for=delete pod -l app=vllm-r1 --timeout=120s
+fi
+# [END_EXCLUDE]
+kubectl delete secret hf-secret ray-auth-secret --ignore-not-found
+# [START_EXCLUDE silent]
+fi
+# [END_EXCLUDE]
 # [END hypercomputer_gpu_infer_deepseek_r1_workload_cleanup]
 
 if gcloud storage buckets describe "gs://${MODEL_BUCKET:?}" --project="${PROJECT_ID:?}" >/dev/null 2>&1; then
@@ -68,12 +78,11 @@ cleanup_anp_firewalls
 
 destroy_ok="false"
 if [ -d "cluster-toolkit/${CLUSTER_NAME}" ] && [ -x "cluster-toolkit/gcluster" ]; then
-  if (
-    cd cluster-toolkit
+  if
 # [START hypercomputer_gpu_infer_deepseek_r1_cluster_cleanup]
-./gcluster destroy "${CLUSTER_NAME:?}" --download-dependencies --robust --auto-approve
+(cd cluster-toolkit && ./gcluster destroy "${CLUSTER_NAME:?}" --download-dependencies --robust --auto-approve)
 # [END hypercomputer_gpu_infer_deepseek_r1_cluster_cleanup]
-  ); then
+  then
     destroy_ok="true"
   else
     echo "gcluster destroy failed. Removing the GKE cluster with gcloud and retrying..." >&2

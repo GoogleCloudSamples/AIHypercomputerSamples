@@ -27,6 +27,7 @@ gcloud auth application-default set-quota-project "${PROJECT_ID:?}"
 # [END hypercomputer_gpu_infer_deepseek_r1_auth_quota_project]
 
 # [START hypercomputer_gpu_infer_deepseek_r1_download_manifests]
+cd ..
 curl -fsSLO https://raw.githubusercontent.com/GoogleCloudSamples/AIHypercomputerSamples/main/gpu/inference/deepseek-r1-gcluster/download_model.yaml
 curl -fsSLO https://raw.githubusercontent.com/GoogleCloudSamples/AIHypercomputerSamples/main/gpu/inference/deepseek-r1-gcluster/deepseek_r1_server.yaml
 curl -fsSLO https://raw.githubusercontent.com/GoogleCloudSamples/AIHypercomputerSamples/main/gpu/inference/deepseek-r1-gcluster/deepseek_r1_8k_1k.yaml
@@ -37,17 +38,8 @@ curl -fsSLO https://raw.githubusercontent.com/GoogleCloudSamples/AIHypercomputer
 # [END hypercomputer_gpu_infer_deepseek_r1_toolkit_help]
 
 # [START hypercomputer_gpu_infer_deepseek_r1_download_job_logs]
-(
-  _i=0
-  while [ "${_i}" -lt 60 ]; do
-    kubectl get pod -l job-name=download-deepseek-r1 -o name 2>/dev/null | grep -q . && exit 0
-    sleep 5
-    _i=$((_i + 1))
-  done
-  echo "Error: timed out waiting for the download Pod to be created." >&2
-  exit 1
-) && kubectl wait --for=condition=Ready pod -l job-name=download-deepseek-r1 --timeout=600s && \
-  kubectl logs -f job/download-deepseek-r1
+kubectl wait --for=condition=Ready pod -l job-name=download-deepseek-r1 --timeout=600s
+kubectl logs -f job/download-deepseek-r1
 # [END hypercomputer_gpu_infer_deepseek_r1_download_job_logs]
 
 # Confirm all 163 safetensors shards are in the bucket
@@ -56,17 +48,7 @@ gcloud storage ls "gs://${MODEL_BUCKET:?}/DeepSeek-R1/*.safetensors" | wc -l
 # [END hypercomputer_gpu_infer_deepseek_r1_verify_model]
 
 # [START hypercomputer_gpu_infer_deepseek_r1_server_wait]
-(
-  _i=0
-  while [ "${_i}" -lt 60 ]; do
-    kubectl get pod -l app=vllm-r1,role=leader -o name 2>/dev/null | grep -q . && \
-      kubectl get pod -l app=vllm-r1,role=worker -o name 2>/dev/null | grep -q . && exit 0
-    sleep 5
-    _i=$((_i + 1))
-  done
-  echo "Error: timed out waiting for the leader and worker Pods to be created." >&2
-  exit 1
-) && kubectl wait --for=condition=Ready pod -l jobset.sigs.k8s.io/jobset-name=vllm-r1 --timeout=1200s
+kubectl wait --for=condition=Ready pod -l jobset.sigs.k8s.io/jobset-name=vllm-r1 --timeout=1200s
 # [END hypercomputer_gpu_infer_deepseek_r1_server_wait]
 
 # [START hypercomputer_gpu_infer_deepseek_r1_server_logs]
@@ -112,17 +94,8 @@ kubectl exec job/vllm-r1-leader-0 -c vllm-leader -- \
 # [END hypercomputer_gpu_infer_deepseek_r1_text_request]
 
 # [START hypercomputer_gpu_infer_deepseek_r1_benchmark_8k_1k_logs]
-(
-  _i=0
-  while [ "${_i}" -lt 60 ]; do
-    kubectl get pod vllm-bench-8k-1k -o name 2>/dev/null | grep -q . && exit 0
-    sleep 5
-    _i=$((_i + 1))
-  done
-  echo "Error: timed out waiting for pod/vllm-bench-8k-1k to be created." >&2
-  exit 1
-) && kubectl wait --for=condition=Ready pod/vllm-bench-8k-1k --timeout=600s && \
-  kubectl logs -f vllm-bench-8k-1k -c benchmark
+kubectl wait --for=condition=Ready pod/vllm-bench-8k-1k --timeout=600s
+kubectl logs -f vllm-bench-8k-1k -c benchmark
 # [END hypercomputer_gpu_infer_deepseek_r1_benchmark_8k_1k_logs]
 
 # [START hypercomputer_gpu_infer_deepseek_r1_verify_cleanup]
