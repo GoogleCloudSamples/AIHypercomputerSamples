@@ -66,8 +66,8 @@ gcloud storage ls "gs://${GCS_BUCKET:?}/hf_models/models--nvidia--llama-3_1-405b
   _i=0
   while [ "${_i}" -lt 120 ]; do
     frontend_pod=$(kubectl get pods --field-selector=status.phase!=Failed,status.phase!=Succeeded -l "nvidia.com/dynamo-component-type=frontend" -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)
-    prefill_pod=$(kubectl get pods --field-selector=status.phase!=Failed,status.phase!=Succeeded -l "nvidia.com/dynamo-sub-component-type=prefill" -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)
-    decode_pod=$(kubectl get pods --field-selector=status.phase!=Failed,status.phase!=Succeeded -l "nvidia.com/dynamo-sub-component-type=decode" -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)
+    prefill_pod=$(kubectl get pods --field-selector=status.phase!=Failed,status.phase!=Succeeded -l "nvidia.com/dynamo-component-type=prefill" -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)
+    decode_pod=$(kubectl get pods --field-selector=status.phase!=Failed,status.phase!=Succeeded -l "nvidia.com/dynamo-component-type=decode" -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)
     if [[ -n "${frontend_pod}" && -n "${prefill_pod}" && -n "${decode_pod}" ]]; then
       break
     fi
@@ -90,13 +90,13 @@ gcloud storage ls "gs://${GCS_BUCKET:?}/hf_models/models--nvidia--llama-3_1-405b
 
 # [START hypercomputer_gpu_infer_llama3_405b_server_logs_prefill]
 # monitor prefill pod
-PREFILL_POD=$(kubectl get pods --field-selector=status.phase!=Failed,status.phase!=Succeeded -l "nvidia.com/dynamo-sub-component-type=prefill" -o jsonpath='{.items[0].metadata.name}')
+PREFILL_POD=$(kubectl get pods --field-selector=status.phase!=Failed,status.phase!=Succeeded -l "nvidia.com/dynamo-component-type=prefill" -o jsonpath='{.items[0].metadata.name}')
 kubectl logs -f -c main --tail=-1 "${PREFILL_POD:?}"
 # [END hypercomputer_gpu_infer_llama3_405b_server_logs_prefill]
 
 # [START hypercomputer_gpu_infer_llama3_405b_server_logs_decode]
 # monitor decode pod
-DECODE_POD=$(kubectl get pods --field-selector=status.phase!=Failed,status.phase!=Succeeded -l "nvidia.com/dynamo-sub-component-type=decode" -o jsonpath='{.items[0].metadata.name}')
+DECODE_POD=$(kubectl get pods --field-selector=status.phase!=Failed,status.phase!=Succeeded -l "nvidia.com/dynamo-component-type=decode" -o jsonpath='{.items[0].metadata.name}')
 kubectl logs -f -c main --tail=-1 "${DECODE_POD:?}"
 # [END hypercomputer_gpu_infer_llama3_405b_server_logs_decode]
 
