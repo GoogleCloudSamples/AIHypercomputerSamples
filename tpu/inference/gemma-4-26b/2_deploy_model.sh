@@ -57,9 +57,9 @@ envsubst '$ZONE $VLLM_IMAGE' < gemma4-26b-multihost-v6e-2x4.yaml | kubectl apply
 
 echo "Deploying the model and tracking progress..."
 # [START hypercomputer_tpu_infer_gemma4_26b_deploy_wait]
+# [START_EXCLUDE silent]
 (
   set -euo pipefail
-  # Stream logs from the InitContainer to monitor model download
   for attempt in $(seq 1 300); do
     if kubectl get pod -l leaderworkerset.sigs.k8s.io/name=vllm-tpu-gemma4-26b -o jsonpath='{.items[*].status.initContainerStatuses[0].state}' 2>/dev/null | grep -E "running|terminated" >/dev/null; then
       break
@@ -70,19 +70,25 @@ echo "Deploying the model and tracking progress..."
     fi
     sleep 2
   done
-  kubectl logs -f -l leaderworkerset.sigs.k8s.io/name=vllm-tpu-gemma4-26b -c prefetch-model --prefix
+# [END_EXCLUDE]
+# Stream logs from the InitContainer to monitor model download
+kubectl logs -f -l leaderworkerset.sigs.k8s.io/name=vllm-tpu-gemma4-26b -c prefetch-model --prefix
+# [START_EXCLUDE silent]
   if kubectl get pod -l leaderworkerset.sigs.k8s.io/name=vllm-tpu-gemma4-26b -o jsonpath='{.items[*].status.initContainerStatuses[0].state.terminated.exitCode}' 2>/dev/null | grep -E '(^| )[1-9]' >/dev/null; then
     echo "Error: prefetch-model InitContainer failed." >&2
     exit 1
   fi
-
-  # When the pods transition to Running, monitor logs
   kubectl wait --for=jsonpath='{.status.phase}'=Running --timeout=300s \
     pod -l leaderworkerset.sigs.k8s.io/name=vllm-tpu-gemma4-26b
   kubectl logs -f -l leaderworkerset.sigs.k8s.io/name=vllm-tpu-gemma4-26b --prefix &
   LOG_PID=$!
   trap 'kill "${LOG_PID}" 2>/dev/null || true' EXIT INT TERM
-  kubectl wait --for=condition=Ready --timeout=3600s \
-    pod -l leaderworkerset.sigs.k8s.io/name=vllm-tpu-gemma4-26b,role=leader
+# [END_EXCLUDE]
+
+# Wait for the leader Pod to become Ready
+kubectl wait --for=condition=Ready --timeout=3600s \
+  pod -l leaderworkerset.sigs.k8s.io/name=vllm-tpu-gemma4-26b,role=leader
+# [START_EXCLUDE silent]
 )
+# [END_EXCLUDE]
 # [END hypercomputer_tpu_infer_gemma4_26b_deploy_wait]
