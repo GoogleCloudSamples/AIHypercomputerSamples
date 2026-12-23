@@ -147,10 +147,6 @@ gcloud container clusters get-credentials "${CLUSTER_NAME:?}" \
     --location="${REGION:?}" \
     --project="${PROJECT:?}"
 
-for _ in $(seq 1 120); do
-  kubectl get pods -l "jobset.sigs.k8s.io/jobset-name=${RL_JOB_NAME:?},jobset.sigs.k8s.io/replicatedjob-name=pathways-head" -o name | grep -q . && break
-  sleep 5
-done
 kubectl wait --for=condition=Ready pod \
     -l "jobset.sigs.k8s.io/jobset-name=${RL_JOB_NAME:?},jobset.sigs.k8s.io/replicatedjob-name=pathways-head" \
     --timeout=600s
