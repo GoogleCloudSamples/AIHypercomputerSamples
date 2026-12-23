@@ -18,15 +18,21 @@ set -uo pipefail
 
 echo "[$(date)] ==================== Deleting Kubernetes workloads, Helm releases, and secrets... ===================="
 # [START hypercomputer_gpu_infer_llama3_405b_deploy_cleanup]
+# [START_EXCLUDE silent]
 if gcloud container clusters get-credentials "${CLUSTER_NAME:?}" --location="${REGION:?}" --project="${PROJECT_ID:?}"; then
-  if kubectl get crd dynamographdeployments.nvidia.com >/dev/null 2>&1; then
-    kubectl delete dynamographdeployment llama3-405b-a4-disagg --ignore-not-found
-  fi
-  kubectl delete resourceclaimtemplate all-mrdma --ignore-not-found
-  kubectl delete role dynamo-workload-identity-discovery-role --ignore-not-found
-  kubectl delete rolebinding dynamo-workload-identity-discovery-binding --ignore-not-found
-  kubectl delete job llama3-405b-stage-weights --ignore-not-found
+if kubectl get crd dynamographdeployments.nvidia.com >/dev/null 2>&1; then
+# [END_EXCLUDE]
+kubectl delete dynamographdeployment llama3-405b-a4-disagg --ignore-not-found
+# [START_EXCLUDE silent]
 fi
+# [END_EXCLUDE]
+kubectl delete resourceclaimtemplate all-mrdma --ignore-not-found
+kubectl delete role dynamo-workload-identity-discovery-role --ignore-not-found
+kubectl delete rolebinding dynamo-workload-identity-discovery-binding --ignore-not-found
+kubectl delete job llama3-405b-stage-weights --ignore-not-found
+# [START_EXCLUDE silent]
+fi
+# [END_EXCLUDE]
 # [END hypercomputer_gpu_infer_llama3_405b_deploy_cleanup]
 
 if gcloud container clusters describe "${CLUSTER_NAME:?}" --location="${REGION:?}" --project="${PROJECT_ID:?}" >/dev/null 2>&1; then

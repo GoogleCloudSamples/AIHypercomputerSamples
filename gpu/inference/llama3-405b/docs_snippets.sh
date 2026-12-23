@@ -32,29 +32,11 @@ curl -fsSLO https://raw.githubusercontent.com/GoogleCloudSamples/AIHypercomputer
 # [END hypercomputer_gpu_infer_llama3_405b_fetch_manifest]
 
 # [START hypercomputer_gpu_infer_llama3_405b_stage_weights_logs]
-(
-  _i=0
-  while [ "${_i}" -lt 150 ]; do
-    kubectl logs -l job-name=llama3-405b-stage-weights -c download --tail=1 >/dev/null 2>&1 && exit 0
-    sleep 2
-    _i=$((_i + 1))
-  done
-  echo "Error: timed out waiting for the download container logs." >&2
-  exit 1
-) && kubectl logs -f -l job-name=llama3-405b-stage-weights -c download --prefix
+kubectl logs -f -l job-name=llama3-405b-stage-weights -c download --prefix
 # [END hypercomputer_gpu_infer_llama3_405b_stage_weights_logs]
 
 # [START hypercomputer_gpu_infer_llama3_405b_stage_weights_logs_upload]
-(
-  _i=0
-  while [ "${_i}" -lt 300 ]; do
-    kubectl logs -l job-name=llama3-405b-stage-weights -c upload --tail=1 >/dev/null 2>&1 && exit 0
-    sleep 2
-    _i=$((_i + 1))
-  done
-  echo "Error: timed out waiting for the upload container logs." >&2
-  exit 1
-) && kubectl logs -f -l job-name=llama3-405b-stage-weights -c upload --prefix
+kubectl logs -f -l job-name=llama3-405b-stage-weights -c upload --prefix
 # [END hypercomputer_gpu_infer_llama3_405b_stage_weights_logs_upload]
 
 # [START hypercomputer_gpu_infer_llama3_405b_stage_weights_verify]
@@ -62,30 +44,9 @@ gcloud storage ls "gs://${GCS_BUCKET:?}/hf_models/models--nvidia--llama-3_1-405b
 # [END hypercomputer_gpu_infer_llama3_405b_stage_weights_verify]
 
 # [START hypercomputer_gpu_infer_llama3_405b_poll_ready]
-(
-  _i=0
-  while [ "${_i}" -lt 120 ]; do
-    frontend_pod=$(kubectl get pods --field-selector=status.phase!=Failed,status.phase!=Succeeded -l "nvidia.com/dynamo-component-type=frontend" -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)
-    prefill_pod=$(kubectl get pods --field-selector=status.phase!=Failed,status.phase!=Succeeded -l "nvidia.com/dynamo-sub-component-type=prefill" -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)
-    decode_pod=$(kubectl get pods --field-selector=status.phase!=Failed,status.phase!=Succeeded -l "nvidia.com/dynamo-sub-component-type=decode" -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)
-    if [[ -n "${frontend_pod}" && -n "${prefill_pod}" && -n "${decode_pod}" ]]; then
-      break
-    fi
-    sleep 5
-    _i=$((_i + 1))
-  done
-  if [[ -z "${frontend_pod:-}" || -z "${prefill_pod:-}" || -z "${decode_pod:-}" ]]; then
-    echo "Error: timed out waiting for frontend, prefill, and decode Pods to be created." >&2
-    exit 1
-  fi
-  echo "Created frontend/prefill/decode pods:"
-  echo "  Frontend: ${frontend_pod}"
-  echo "  Prefill:  ${prefill_pod}"
-  echo "  Decode:   ${decode_pod}"
-  echo ""
-  echo "Waiting for pods to be ready..."
-  kubectl wait --for=condition=Ready "pod/${frontend_pod}" "pod/${prefill_pod}" "pod/${decode_pod}" --timeout=3600s
-)
+kubectl wait --for=condition=Ready pod -l nvidia.com/dynamo-component-type=frontend --timeout=3600s
+kubectl wait --for=condition=Ready pod -l nvidia.com/dynamo-sub-component-type=prefill --timeout=3600s
+kubectl wait --for=condition=Ready pod -l nvidia.com/dynamo-sub-component-type=decode --timeout=3600s
 # [END hypercomputer_gpu_infer_llama3_405b_poll_ready]
 
 # [START hypercomputer_gpu_infer_llama3_405b_server_logs_prefill]

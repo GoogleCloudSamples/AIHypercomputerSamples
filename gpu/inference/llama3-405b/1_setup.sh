@@ -67,7 +67,6 @@ if ! command -v helm >/dev/null 2>&1; then
 fi
 
 echo "[$(date)] ==================== Running preflight checks... ===================="
-# [START hypercomputer_gpu_infer_llama3_405b_preflight]
 (
   set -e
   for _cmd in gcloud kubectl helm envsubst jq curl tar; do
@@ -80,12 +79,13 @@ echo "[$(date)] ==================== Running preflight checks... ===============
   [[ "${CLUSTER_NAME}" =~ ^[a-z]([a-z0-9-]{0,18}[a-z0-9])?$ ]] || { echo "Error: CLUSTER_NAME must be 1-20 lowercase letters, numbers, or hyphens, starting with a letter." >&2; exit 1; }
   [[ "${ZONE}" == "${REGION}-"* ]] || { echo "Error: ZONE (${ZONE}) must be in REGION (${REGION})." >&2; exit 1; }
   [ "$(printf '%s' "${GCS_BUCKET}" | wc -c)" -le 63 ] || { echo "Error: GCS_BUCKET (${GCS_BUCKET}) exceeds 63 characters." >&2; exit 1; }
-  curl -fsSL --retry 3 -H "Authorization: Bearer ${HF_TOKEN}" "https://huggingface.co/api/whoami-v2" >/dev/null
-  if [ "${USE_FLEX_START:-false}" != "true" ] && [ "${USE_SPOT:-false}" != "true" ] && \
-     [ -n "${RESERVATION_NAME:-}" ] && [[ "${RESERVATION_NAME}" != YOUR_* && "${RESERVATION_NAME}" != "none" && "${RESERVATION_NAME}" != */* ]]; then
-    gcloud compute reservations describe "${RESERVATION_NAME}" --zone="${ZONE}" --project="${PROJECT_ID}" >/dev/null
-  fi
 )
+# [START hypercomputer_gpu_infer_llama3_405b_preflight]
+curl -fsSL --retry 3 -H "Authorization: Bearer ${HF_TOKEN:?}" "https://huggingface.co/api/whoami-v2" >/dev/null
+if [ "${USE_FLEX_START:-false}" != "true" ] && [ "${USE_SPOT:-false}" != "true" ] && \
+   [ -n "${RESERVATION_NAME:-}" ] && [[ "${RESERVATION_NAME}" != YOUR_* && "${RESERVATION_NAME}" != "none" && "${RESERVATION_NAME}" != */* ]]; then
+  gcloud compute reservations describe "${RESERVATION_NAME}" --zone="${ZONE:?}" --project="${PROJECT_ID:?}" >/dev/null
+fi
 # [END hypercomputer_gpu_infer_llama3_405b_preflight]
 
 echo "[$(date)] ==================== Installing Cluster Toolkit... ===================="
@@ -177,6 +177,7 @@ helm upgrade --install kai-scheduler ./dynamo-platform/charts/kai-scheduler \
     --set topologyMigration.enabled=false
 
 kubectl wait --for=condition=Available deployment/kai-operator --timeout=120s
+# [START_EXCLUDE silent]
 (
   _i=0
   while [ "${_i}" -lt 60 ]; do
@@ -186,7 +187,9 @@ kubectl wait --for=condition=Available deployment/kai-operator --timeout=120s
   done
   echo "Error: timed out waiting for deployment/queue-controller to be created." >&2
   exit 1
-) && kubectl wait --for=condition=Available deployment/queue-controller --timeout=120s
+)
+# [END_EXCLUDE]
+kubectl wait --for=condition=Available deployment/queue-controller --timeout=120s
 
 helm upgrade --install dynamo-platform ./dynamo-platform \
     --set global.grove.install=true \

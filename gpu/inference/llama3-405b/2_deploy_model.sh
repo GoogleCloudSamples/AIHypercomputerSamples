@@ -37,7 +37,7 @@ echo "[$(date)] ==================== Staging Llama 3.1 405B model weights to gs:
 # [START hypercomputer_gpu_infer_llama3_405b_stage_weights]
 kubectl delete job llama3-405b-stage-weights --ignore-not-found
 envsubst '${GCS_BUCKET}' < llama3.1-405b-stage-weights-job.yaml | kubectl apply -f -
-
+# [START_EXCLUDE silent]
 (
   _i=0
   while [ "${_i}" -lt 720 ]; do
@@ -57,6 +57,8 @@ envsubst '${GCS_BUCKET}' < llama3.1-405b-stage-weights-job.yaml | kubectl apply 
   echo "Error: timed out after 2h waiting for job/llama3-405b-stage-weights." >&2
   exit 1
 )
+# [END_EXCLUDE]
+kubectl wait --for=condition=complete job/llama3-405b-stage-weights --timeout=7200s
 # [END hypercomputer_gpu_infer_llama3_405b_stage_weights]
 
 shards="$( (gcloud storage ls "gs://${GCS_BUCKET}/hf_models/models--nvidia--llama-3_1-405b-instruct-fp8/*.safetensors" 2>/dev/null || true) | wc -l | tr -d ' ')"
