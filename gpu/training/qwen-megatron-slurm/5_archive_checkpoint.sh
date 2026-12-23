@@ -24,6 +24,7 @@ LOGIN_NODE="${LOGIN_NODE:-$(gcloud compute instances list \
 : "${LOGIN_NODE:?Could not find Slurm login node for cluster ${CLUSTER_NAME}}"
 
 echo "Archiving checkpoint iter_0000055 to gs://${ARCHIVE_BUCKET:?}/qwen3-30b-a3b/checkpoints/..."
+set +o pipefail
 # [START hypercomputer_gpu_train_qwen_megatron_slurm_archive_checkpoint]
 gcloud compute ssh "${LOGIN_NODE:?}" \
   --zone="${ZONE:?}" \
@@ -35,6 +36,10 @@ set -euo pipefail
 # Keep gcloud SQLite and upload tracker state on local /tmp instead of Lustre /home
 export CLOUDSDK_CONFIG="/tmp/gcloud-archive-${SLURM_JOB_ID:-$$}"
 trap "rm -rf -- \"${CLOUDSDK_CONFIG}\"" EXIT
+# Enable parallel composite uploads with least-privilege roles/storage.objectUser
+# (which omits storage.buckets.get); ARCHIVE_BUCKET is created as STANDARD with
+# no retention policy or default object holds.
+export CLOUDSDK_STORAGE_PARALLEL_COMPOSITE_UPLOAD_COMPATIBILITY_CHECK=False
 # Upload iter_0000055 shards from an A4 compute node
 CKPT_DIR="${HOME}/qwen3-30b-a3b/checkpoints"
 DEST="gs://$1/qwen3-30b-a3b/checkpoints"
@@ -45,15 +50,10 @@ GCS_SHARDS="$( (gcloud storage ls "${DEST}/iter_0000055/*.distcp" 2>/dev/null ||
 echo "Archive verification: shards=${GCS_SHARDS}/${LOCAL_SHARDS}"
 [[ "${LOCAL_SHARDS}" -gt 0 && "${GCS_SHARDS}" -eq "${LOCAL_SHARDS}" ]]
 gcloud storage cp "${CKPT_DIR}/latest_checkpointed_iteration.txt" "${CKPT_DIR}/latest_train_state.pt" "${DEST}/"
-SRUN_EOF'
-gcloud storage ls "gs://${ARCHIVE_BUCKET:?}/qwen3-30b-a3b/checkpoints/"
-# [START_EXCLUDE silent]
-set +o pipefail
-# [END_EXCLUDE]
+SRUN_EOF' && \
+gcloud storage ls "gs://${ARCHIVE_BUCKET:?}/qwen3-30b-a3b/checkpoints/" && \
 gcloud storage ls "gs://${ARCHIVE_BUCKET:?}/qwen3-30b-a3b/checkpoints/iter_0000055/" | head -n 25
-# [START_EXCLUDE silent]
-set -o pipefail
-# [END_EXCLUDE]
 # [END hypercomputer_gpu_train_qwen_megatron_slurm_archive_checkpoint]
+set -o pipefail
 
 echo "Checkpoint archival completed."

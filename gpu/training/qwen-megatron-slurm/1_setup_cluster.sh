@@ -110,7 +110,7 @@ echo "Checking Managed Lustre visibility in ${LUSTRE_ZONE:-${ZONE:?}}..."
     echo "ERROR: Managed Lustre is not visible in ${TARGET_LUSTRE_ZONE} for project ${PROJECT_ID}." >&2
     REGION_ZONES="$(grep -E "^${REGION:?}-" <<< "${ALL_LUSTRE_ZONES}" || true)"
     echo "Available Managed Lustre zones in ${REGION}: ${REGION_ZONES:-none (run 'gcloud lustre locations list --project=${PROJECT_ID}' to inspect other regions)}" >&2
-    echo "Export LUSTRE_ZONE=\"<listed-zone>\" (confirm >=36,000 GiB Capacity and >=18 GBps Throughput quota — listed zones can still have 0 quota; otherwise pick a nearby region with quota), then re-run this check; step 3 applies LUSTRE_ZONE automatically." >&2
+    echo "Export LUSTRE_ZONE=\"<listed-zone>\" (confirm >=36,000 GiB Capacity and >=18 GBps Throughput quota — listed zones can still have 0 quota; otherwise pick a nearby region with quota), then re-run this check; the deployment configuration step applies LUSTRE_ZONE automatically." >&2
     exit 1
   fi
   echo "Verified: Managed Lustre is visible in ${TARGET_LUSTRE_ZONE} (confirm >=36,000 GiB Capacity and >=18 GBps Throughput quota in IAM & Admin > Quotas before deploying)."
