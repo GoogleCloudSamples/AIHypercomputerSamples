@@ -44,8 +44,9 @@ kubectl port-forward service/sglang-service 8000:8000
 
 if [ "${TPU_TYPE}" == "v7x" ]; then
 # [START hypercomputer_tpu_infer_qwen3_coder_test_inference]
-curl -fsS -X POST http://localhost:8000/v1/chat/completions \
-  -H "Content-Type: application/json" \
+kubectl exec deployment/sglang-router -c router -- \
+  curl -fsS -X POST http://localhost:8000/v1/chat/completions \
+    -H "Content-Type: application/json" \
   -d '{
     "model": "Qwen/Qwen3-Coder-480B-A35B-Instruct-FP8",
     "messages": [
@@ -57,8 +58,9 @@ curl -fsS -X POST http://localhost:8000/v1/chat/completions \
 # [END hypercomputer_tpu_infer_qwen3_coder_test_inference]
 elif [ "${TPU_TYPE}" == "v6e" ]; then
 # [START hypercomputer_tpu_infer_qwen3_coder_test_inference_v6e]
-curl -fsS -X POST http://localhost:8000/v1/chat/completions \
-  -H "Content-Type: application/json" \
+kubectl exec deployment/sglang-router -c router -- \
+  curl -fsS -X POST http://localhost:8000/v1/chat/completions \
+    -H "Content-Type: application/json" \
   -d '{
     "model": "Qwen/Qwen3-Coder-30B-A3B-Instruct-FP8",
     "messages": [
