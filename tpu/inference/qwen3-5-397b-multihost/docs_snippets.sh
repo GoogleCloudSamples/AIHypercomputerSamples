@@ -150,7 +150,8 @@ kubectl port-forward job/vllm-qwen3-5-397b-pd-disagg-v7x-proxy-0 10000:10000
 # [END hypercomputer_tpu_infer_qwen3_5_397b_multihost_port_forward]
 
 # [START hypercomputer_tpu_infer_qwen3_5_397b_multihost_test_inference]
-curl -fsS -X POST http://localhost:10000/v1/chat/completions \
+kubectl exec job/vllm-qwen3-5-397b-pd-disagg-v7x-proxy-0 -c vllm-tpu-proxy -- \
+  curl -fsS -X POST http://localhost:10000/v1/chat/completions \
     -H "Content-Type: application/json" \
     -d '{
         "model": "Qwen/Qwen3.5-397B-A17B-FP8",
@@ -167,7 +168,8 @@ kubectl port-forward job/vllm-qwen3-30b-pd-disagg-v6e-proxy-0 10000:10000
 # [END hypercomputer_tpu_infer_qwen3_5_397b_multihost_v6e_port_forward]
 
 # [START hypercomputer_tpu_infer_qwen3_5_397b_multihost_v6e_test_inference]
-curl -fsS -X POST http://localhost:10000/v1/chat/completions \
+kubectl exec job/vllm-qwen3-30b-pd-disagg-v6e-proxy-0 -c vllm-tpu-proxy -- \
+  curl -fsS -X POST http://localhost:10000/v1/chat/completions \
     -H "Content-Type: application/json" \
     -d '{
         "model": "Qwen/Qwen3-30B-A3B-FP8",
