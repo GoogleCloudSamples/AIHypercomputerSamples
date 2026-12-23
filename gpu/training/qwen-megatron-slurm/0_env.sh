@@ -20,7 +20,7 @@ export REGION="YOUR_REGION" # for example, us-central1
 export ZONE="YOUR_ZONE" # for example, us-central1-b
 export LUSTRE_ZONE="YOUR_LUSTRE_ZONE" # for example, us-central1-b (same as ZONE, or a zone in another region with Managed Lustre quota)
 export CLUSTER_NAME="YOUR_CLUSTER_NAME" # maximum 10 chars; start with a-z; only a-z and 0-9
-export BUCKET_NAME="YOUR_GCS_BUCKET" # globally unique versioned Cloud Storage bucket for Terraform state
+export BUCKET_NAME="YOUR_BUCKET_NAME" # globally unique versioned Cloud Storage bucket for Terraform state
 export ARCHIVE_BUCKET="YOUR_ARCHIVE_BUCKET" # globally unique unversioned Cloud Storage bucket for checkpoint archival
 export RESERVATION_NAME="YOUR_RESERVATION_NAME" # reservation name, RESERVATION_NAME/reservationBlocks/BLOCK_NAME[/reservationSubBlocks/SUBBLOCK_NAME], or projects/HOST_PROJECT_ID/reservations/...; omit if using Flex-start or Spot VMs
 export CLUSTER_TOOLKIT_VERSION="v1.110.0"
@@ -46,7 +46,7 @@ case "${CLUSTER_NAME}" in
 esac
 
 # Derive a dedicated unversioned archive bucket for automated runs when only the
-# primary bucket placeholder (YOUR_GCS_BUCKET -> pkb-<run_uri>-bucket) is injected.
+# primary bucket placeholder (YOUR_BUCKET_NAME -> pkb-<run_uri>-bucket) is injected.
 case "${BUCKET_NAME}" in
   pkb-*-bucket)
     if [ "${ARCHIVE_BUCKET}" = "YOUR_ARCHIVE_BUCKET" ]; then
