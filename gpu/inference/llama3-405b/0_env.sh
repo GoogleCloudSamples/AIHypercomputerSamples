@@ -26,15 +26,8 @@ export CLUSTER_TOOLKIT_VERSION="v1.104.0"
 export DYNAMO_RELEASE_VERSION="1.5.0"
 export AUTHORIZED_CIDR="0.0.0.0/0"
 
-: "${PROJECT_ID:?}" "${REGION:?}" "${ZONE:?}" "${CLUSTER_NAME:?}" "${GCS_BUCKET:?}" "${HF_TOKEN:?}"
-(
-  for _pair in "PROJECT_ID=${PROJECT_ID}" "REGION=${REGION}" "ZONE=${ZONE}" "CLUSTER_NAME=${CLUSTER_NAME}" "GCS_BUCKET=${GCS_BUCKET}" "HF_TOKEN=${HF_TOKEN}"; do
-    case "${_pair#*=}" in YOUR_*|*[[:space:]]*) echo "Error: ${_pair%%=*} contains a placeholder or whitespace." >&2; exit 1 ;; esac
-  done
-) && {
-  gcloud config set project "${PROJECT_ID:?}"
-  gcloud config set billing/quota_project "${PROJECT_ID:?}"
-}
+gcloud config set project "${PROJECT_ID:?}"
+gcloud config set billing/quota_project "${PROJECT_ID:?}"
 # [END hypercomputer_gpu_infer_llama3_405b_env]
 
 # Ensure CLUSTER_NAME is <= 20 chars so service account IDs (${CLUSTER_NAME}-gke-np-sa) stay <= 30 chars
