@@ -16,26 +16,17 @@
 
 set -euo pipefail
 
-echo "[$(date)] ==================== Setting up port forwarding to svc/llama3-405b-a4-disagg-frontend... ===================="
-kubectl port-forward svc/llama3-405b-a4-disagg-frontend 8000:8000 >/dev/null 2>&1 &
-port_forward_pid=$!
-
-cleanup() {
-  kill "${port_forward_pid}" 2>/dev/null || true
-}
-trap cleanup EXIT
-
-echo "Waiting for port forwarding to be ready..."
+echo "Waiting for Dynamo frontend Pod and model registration to be ready..."
 timeout=120
 interval=2
 elapsed=0
-until curl -sf http://127.0.0.1:8000/v1/models | grep -q "Llama-3.1-405B-Instruct-FP8"; do
-  if ! kill -0 "${port_forward_pid}" 2>/dev/null; then
-    echo "Error: Port forwarding failed to start or died unexpectedly." >&2
-    exit 1
+while true; do
+  ROUTER_POD=$(kubectl get pod --field-selector=status.phase=Running -l 'nvidia.com/dynamo-component-type=frontend' -o jsonpath='{.items[0].metadata.name}' 2>/dev/null || true)
+  if [[ -n "${ROUTER_POD}" ]] && kubectl exec "${ROUTER_POD}" -- curl -sf http://127.0.0.1:8000/v1/models 2>/dev/null | grep -q "Llama-3.1-405B-Instruct-FP8"; then
+    break
   fi
   if [[ "${elapsed}" -ge "${timeout}" ]]; then
-    echo "Error: Timeout waiting for port forwarding to be ready." >&2
+    echo "Error: Timeout waiting for Dynamo frontend model registration to be ready." >&2
     exit 1
   fi
   sleep "${interval}"
@@ -44,12 +35,14 @@ done
 
 echo "[$(date)] ==================== Sending chat completion request to Llama 3.1 405B... ===================="
 # [START hypercomputer_gpu_infer_llama3_405b_interact]
-curl -fsS http://127.0.0.1:8000/v1/chat/completions \
-  -H "Content-Type: application/json" \
-  -d '{
-    "model": "nvidia/Llama-3.1-405B-Instruct-FP8",
-    "messages": [{"role": "user", "content": "Explain KV-cache disaggregation in one sentence."}],
-    "max_tokens": 64
-  }' | jq .
+ROUTER_POD=$(kubectl get pod --field-selector=status.phase=Running -l 'nvidia.com/dynamo-component-type=frontend' -o jsonpath='{.items[0].metadata.name}')
+kubectl exec "${ROUTER_POD:?}" -- \
+  curl -fsS http://127.0.0.1:8000/v1/chat/completions \
+    -H "Content-Type: application/json" \
+    -d '{
+      "model": "nvidia/Llama-3.1-405B-Instruct-FP8",
+      "messages": [{"role": "user", "content": "Explain KV-cache disaggregation in one sentence."}],
+      "max_tokens": 64
+    }' | jq .
 # [END hypercomputer_gpu_infer_llama3_405b_interact]
 echo "[$(date)] ==================== Interaction with the model finished. ===================="
