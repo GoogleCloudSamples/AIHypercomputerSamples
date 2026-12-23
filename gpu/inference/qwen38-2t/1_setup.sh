@@ -52,17 +52,16 @@ if ! command -v helm >/dev/null 2>&1; then
 fi
 
 echo "[$(date)] ==================== Verifying required variables, token, and reservation... ===================="
-# [START hypercomputer_gpu_infer_qwen38_2t_preflight]
 : "${PROJECT_ID:?}" "${REGION:?}" "${ZONE:?}" "${CLUSTER_NAME:?}" "${GCS_BUCKET:?}" "${HF_TOKEN:?}"
 if [ "${HF_TOKEN}" = "YOUR_HF_TOKEN" ]; then
   echo "Error: replace YOUR_HF_TOKEN with your Hugging Face access token." >&2
-  false
-else
-  curl -fsSL --retry 3 -H "Authorization: Bearer ${HF_TOKEN}" "https://huggingface.co/api/whoami-v2" >/dev/null
+  exit 1
 fi
+# [START hypercomputer_gpu_infer_qwen38_2t_preflight]
+curl -fsSL --retry 3 -H "Authorization: Bearer ${HF_TOKEN:?}" "https://huggingface.co/api/whoami-v2" >/dev/null
 if [ "${USE_FLEX_START:-false}" != "true" ] && [ "${USE_SPOT:-false}" != "true" ] && \
    [ -n "${RESERVATION_NAME:-}" ] && [[ "${RESERVATION_NAME}" != YOUR_* && "${RESERVATION_NAME}" != "none" && "${RESERVATION_NAME}" != */* ]]; then
-  gcloud compute reservations describe "${RESERVATION_NAME}" --zone="${ZONE}" --project="${PROJECT_ID}" >/dev/null
+  gcloud compute reservations describe "${RESERVATION_NAME}" --zone="${ZONE:?}" --project="${PROJECT_ID:?}" >/dev/null
 fi
 # [END hypercomputer_gpu_infer_qwen38_2t_preflight]
 

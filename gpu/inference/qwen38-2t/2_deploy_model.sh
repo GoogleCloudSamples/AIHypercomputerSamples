@@ -35,10 +35,9 @@ gcloud storage buckets add-iam-policy-binding "gs://${GCS_BUCKET:?}" \
 
 echo "[$(date)] ==================== Staging Qwen 3.8 2.4T model weights to gs://${GCS_BUCKET}... ===================="
 # [START hypercomputer_gpu_infer_qwen38_2t_stage_weights]
-: "${GCS_BUCKET:?}"
 kubectl delete job qwen3-8-2-4t-stage-weights --ignore-not-found
 envsubst '${GCS_BUCKET}' < qwen3.8-2.4t-nvfp4-stage-weights-job.yaml | kubectl apply -f -
-
+# [START_EXCLUDE silent]
 _stage_deadline=$((SECONDS + 7200))
 _stage_status=""
 while [ "${SECONDS}" -lt "${_stage_deadline}" ]; do
@@ -53,6 +52,8 @@ while [ "${SECONDS}" -lt "${_stage_deadline}" ]; do
   sleep 15
 done
 [ "${_stage_status}" = "Complete" ] || { echo "Staging job did not complete (status=${_stage_status:-timeout})." >&2; kubectl describe job qwen3-8-2-4t-stage-weights >&2; false; }
+# [END_EXCLUDE]
+kubectl wait --for=condition=complete job/qwen3-8-2-4t-stage-weights --timeout=7200s
 # [END hypercomputer_gpu_infer_qwen38_2t_stage_weights]
 
 echo "Verifying all 200 safetensors shards are present in gs://${GCS_BUCKET}..."

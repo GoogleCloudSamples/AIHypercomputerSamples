@@ -32,57 +32,17 @@ curl -fsSLO https://raw.githubusercontent.com/GoogleCloudSamples/AIHypercomputer
 # [END hypercomputer_gpu_infer_qwen38_2t_fetch_manifest]
 
 # [START hypercomputer_gpu_infer_qwen38_2t_stage_weights_logs]
-for _i in $(seq 1 120); do
-  kubectl get pods -l job-name=qwen3-8-2-4t-stage-weights -o jsonpath='{.items[*].status.initContainerStatuses[?(@.name=="download")].state}' 2>/dev/null | grep -qE 'running|terminated' && break
-  sleep 5
-done
 kubectl logs -f -l job-name=qwen3-8-2-4t-stage-weights -c download --prefix --max-log-requests=4
 # [END hypercomputer_gpu_infer_qwen38_2t_stage_weights_logs]
 
 # [START hypercomputer_gpu_infer_qwen38_2t_stage_weights_upload_logs]
-for _i in $(seq 1 120); do
-  kubectl get pods -l job-name=qwen3-8-2-4t-stage-weights -o jsonpath='{.items[*].status.containerStatuses[?(@.name=="upload")].state}' 2>/dev/null | grep -qE 'running|terminated' && break
-  sleep 5
-done
 kubectl logs -f -l job-name=qwen3-8-2-4t-stage-weights -c upload --prefix --max-log-requests=4
 # [END hypercomputer_gpu_infer_qwen38_2t_stage_weights_upload_logs]
 
 # [START hypercomputer_gpu_infer_qwen38_2t_poll_ready]
-_pods=""
-for _i in $(seq 1 120); do
-  _pods="$(kubectl get pods --no-headers -o custom-columns=":metadata.name" 2>/dev/null | grep "^qwen3-8-2-4t-a4-disagg" | sort || true)"
-  if printf '%s\n' "${_pods}" | grep -q "frontend" && \
-     printf '%s\n' "${_pods}" | grep -q "prefill-ldr" && \
-     printf '%s\n' "${_pods}" | grep -q "prefill-wkr" && \
-     printf '%s\n' "${_pods}" | grep -q "decode-ldr" && \
-     printf '%s\n' "${_pods}" | grep -q "decode-wkr"; then
-    break
-  fi
-  sleep 5
-done
-_ready_ok=1
-if [ -z "${_pods}" ] || ! printf '%s\n' "${_pods}" | grep -q "frontend" || \
-   ! printf '%s\n' "${_pods}" | grep -q "prefill-ldr" || ! printf '%s\n' "${_pods}" | grep -q "prefill-wkr" || \
-   ! printf '%s\n' "${_pods}" | grep -q "decode-ldr" || ! printf '%s\n' "${_pods}" | grep -q "decode-wkr"; then
-  echo "Timed out waiting for frontend, prefill, and decode pods to be created." >&2
-  kubectl get pods >&2
-  _ready_ok=0
-else
-  echo "Waiting for pods to be ready:"
-  printf '  %s\n' "${_pods}"
-  while IFS= read -r _pod; do
-    [ -n "${_pod}" ] || continue
-    if ! kubectl wait --for=condition=Ready "pod/${_pod}" --timeout=3600s; then
-      echo "Pod ${_pod} failed to become Ready within 60 minutes!" >&2
-      kubectl describe "pod/${_pod}" >&2
-      kubectl logs "${_pod}" --all-containers --tail=200 >&2 || true
-      _ready_ok=0
-    fi
-  done <<EOF
-${_pods}
-EOF
-fi
-[ "${_ready_ok}" -eq 1 ]
+kubectl get pods
+kubectl wait --for=condition=Ready --timeout=3600s \
+  $(kubectl get pods -o name | grep '^pod/qwen3-8-2-4t-a4-disagg')
 # [END hypercomputer_gpu_infer_qwen38_2t_poll_ready]
 
 # [START hypercomputer_gpu_infer_qwen38_2t_stage_weights_verify]
