@@ -27,7 +27,8 @@ kubectl port-forward service/vllm-service 8000:8000
 # [END hypercomputer_tpu_infer_gemma4_26b_port_forward]
 
 # [START hypercomputer_tpu_infer_gemma4_26b_text_request]
-curl -fsS http://localhost:8000/v1/chat/completions \
+kubectl exec vllm-tpu-gemma4-26b-0 -c vllm-leader -- \
+  curl -fsS http://localhost:8000/v1/chat/completions \
     -H "Content-Type: application/json" \
     -d '{
         "model": "google/gemma-4-26B-A4B-it",
@@ -37,7 +38,8 @@ curl -fsS http://localhost:8000/v1/chat/completions \
 # [END hypercomputer_tpu_infer_gemma4_26b_text_request]
 
 # [START hypercomputer_tpu_infer_gemma4_26b_image_request]
-curl -fsS http://localhost:8000/v1/chat/completions \
+kubectl exec vllm-tpu-gemma4-26b-0 -c vllm-leader -- \
+  curl -fsS http://localhost:8000/v1/chat/completions \
     -H "Content-Type: application/json" \
     -d '{
         "model": "google/gemma-4-26B-A4B-it",
