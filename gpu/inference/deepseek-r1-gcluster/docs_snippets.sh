@@ -98,7 +98,8 @@ kill "${PF_PID:?}"
 # [END hypercomputer_gpu_infer_deepseek_r1_port_forward_stop]
 
 # [START hypercomputer_gpu_infer_deepseek_r1_text_request]
-curl -fsS http://localhost:8080/v1/chat/completions \
+kubectl exec job/vllm-r1-leader-0 -c vllm-leader -- \
+  curl -fsS http://localhost:8080/v1/chat/completions \
     -H "Content-Type: application/json" \
     -d '{
         "model": "deepseek-ai/DeepSeek-R1",
