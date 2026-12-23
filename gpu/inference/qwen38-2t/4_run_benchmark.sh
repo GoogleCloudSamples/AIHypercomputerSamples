@@ -25,7 +25,7 @@ echo "[$(date)] ==================== Starting Qwen 3.8 2.4T 1k/1k benchmark... =
 # [START hypercomputer_gpu_infer_qwen38_2t_benchmark]
 ROUTER_POD=$(kubectl get pod -l 'nvidia.com/dynamo-component-type=frontend' -o jsonpath='{.items[0].metadata.name}')
 
-kubectl exec "${ROUTER_POD:?frontend pod not found}" -- python3 -m sglang.bench_serving \
+kubectl exec "${ROUTER_POD:?frontend pod not found}" -- python3 -m sglang.benchmark.serving \
   --backend sglang-oai-chat \
   --base-url http://localhost:8000 \
   --model nvidia/Qwen3.8-2.4T-A95B-NVFP4 \

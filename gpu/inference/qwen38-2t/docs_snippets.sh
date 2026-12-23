@@ -32,20 +32,47 @@ curl -fsSLO https://raw.githubusercontent.com/GoogleCloudSamples/AIHypercomputer
 # [END hypercomputer_gpu_infer_qwen38_2t_fetch_manifest]
 
 # [START hypercomputer_gpu_infer_qwen38_2t_stage_weights_logs]
-for _i in $(seq 1 120); do
-  kubectl get pods -l job-name=qwen3-8-2-4t-stage-weights -o jsonpath='{.items[*].status.initContainerStatuses[?(@.name=="download")].state}' 2>/dev/null | grep -qE 'running|terminated' && break
-  sleep 5
-done
-kubectl logs -f -l job-name=qwen3-8-2-4t-stage-weights -c download --prefix --max-log-requests=4
+(
+  set -eo pipefail
+  deadline=$((SECONDS + 7200))
+  for container in download upload; do
+    echo "Waiting for all four $container containers..."
+    while true; do
+      job=$(kubectl get job qwen3-8-2-4t-stage-weights -o json \
+        --request-timeout=15s)
+      uid=$(jq -er '
+        if (.status.failedIndexes // "") != "" or
+           any(.status.conditions[]?; .status == "True" and
+             (.type == "Failed" or .type == "FailureTarget"))
+        then error("Staging job failed") else .metadata.uid end
+      ' <<< "$job")
+      pods=$(kubectl get pods -l "batch.kubernetes.io/controller-uid=$uid" \
+        --request-timeout=15s -o json | jq -r --arg c "$container" '
+        [.items[] | select(.metadata.deletionTimestamp == null and
+          .status.phase != "Failed") | select(any(
+            (.status.initContainerStatuses + .status.containerStatuses)[]?;
+            .name == $c and (.state.running or .state.terminated.exitCode == 0)
+          ))] | select(map(.metadata.annotations[
+            "batch.kubernetes.io/job-completion-index"
+          ]) | sort == ["0", "1", "2", "3"]) | .[].metadata.name
+      ')
+      if (( SECONDS >= deadline )); then
+        echo "Timed out waiting for $container logs." >&2
+        exit 1
+      fi
+      if [[ -n "$pods" ]]; then break; fi
+      if jq -e 'any(.status.conditions[]?;
+          .type == "Complete" and .status == "True")' <<< "$job" >/dev/null
+      then
+        echo "Job complete, but not all four Pods are available." >&2
+        exit 1
+      fi
+      sleep 5
+    done
+    xargs -n 1 -P 4 kubectl logs --prefix -f -c "$container" <<< "$pods"
+  done
+)
 # [END hypercomputer_gpu_infer_qwen38_2t_stage_weights_logs]
-
-# [START hypercomputer_gpu_infer_qwen38_2t_stage_weights_upload_logs]
-for _i in $(seq 1 120); do
-  kubectl get pods -l job-name=qwen3-8-2-4t-stage-weights -o jsonpath='{.items[*].status.containerStatuses[?(@.name=="upload")].state}' 2>/dev/null | grep -qE 'running|terminated' && break
-  sleep 5
-done
-kubectl logs -f -l job-name=qwen3-8-2-4t-stage-weights -c upload --prefix --max-log-requests=4
-# [END hypercomputer_gpu_infer_qwen38_2t_stage_weights_upload_logs]
 
 # [START hypercomputer_gpu_infer_qwen38_2t_poll_ready]
 _pods=""
