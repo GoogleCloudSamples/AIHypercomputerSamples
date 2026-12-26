@@ -36,13 +36,11 @@ esac
 mkdir -p cluster-toolkit
 curl -fsSL "https://github.com/GoogleCloudPlatform/cluster-toolkit/releases/download/${CLUSTER_TOOLKIT_VERSION:?}/${BUNDLE:?}" \
   | tar -xz -C cluster-toolkit
-cd cluster-toolkit
-./gcluster --version
+./cluster-toolkit/gcluster --version
 # [END hypercomputer_gpu_train_qwen_megatron_gke_toolkit_download]
 else
   echo "Cluster Toolkit already downloaded in ./cluster-toolkit."
-  cd cluster-toolkit
-  ./gcluster --version
+  ./cluster-toolkit/gcluster --version
 fi
 
 echo "Creating the Cloud Storage bucket for the Terraform state..."
@@ -55,14 +53,14 @@ gcloud storage buckets create "gs://${BUCKET_NAME:?}" \
   --project="${PROJECT_ID:?}" \
   --location="${REGION:?}" \
   --default-storage-class=STANDARD \
-  --uniform-bucket-level-access
-gcloud storage buckets update "gs://${BUCKET_NAME:?}" --versioning
+  --uniform-bucket-level-access && \
+  gcloud storage buckets update "gs://${BUCKET_NAME:?}" --versioning
 # [END hypercomputer_gpu_train_qwen_megatron_gke_tf_bucket_create]
 fi
 
 echo "Configuring the Cluster Toolkit deployment file..."
 # [START hypercomputer_gpu_train_qwen_megatron_gke_deployment_configure]
-cat <<EOF > examples/gke-a4/gke-a4-deployment.yaml
+cat <<EOF > cluster-toolkit/examples/gke-a4/gke-a4-deployment.yaml
 terraform_backend_defaults:
   type: gcs
   configuration:
@@ -83,11 +81,11 @@ EOF
 
 echo "Deploying the A4 GKE cluster (this takes ~20-35 minutes)..."
 # [START hypercomputer_gpu_train_qwen_megatron_gke_cluster_create]
-./gcluster deploy \
+(cd cluster-toolkit && ./gcluster deploy \
   --download-dependencies \
   -d examples/gke-a4/gke-a4-deployment.yaml \
   examples/gke-a4/gke-a4.yaml \
-  --auto-approve -w
+  --auto-approve -w)
 # [END hypercomputer_gpu_train_qwen_megatron_gke_cluster_create]
 
 echo "Fetching cluster credentials and verifying cluster readiness..."

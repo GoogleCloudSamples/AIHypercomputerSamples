@@ -23,15 +23,17 @@ export CHECKPOINT_PVC="$(kubectl get pvc -o jsonpath='{.items[?(@.spec.storageCl
 
 [ -f .run_name ] && export RUN_NAME="$(cat .run_name)"
 echo "Relaunching Qwen3-30B-A3B JobSet (RUN_NAME=${RUN_NAME:-}) to resume from iter_0000050 through iteration 55 (~20-25 minutes)..."
-# [START hypercomputer_gpu_train_qwen_megatron_gke_resume_training]
-: "${RUN_NAME:?Export RUN_NAME from the initial pre-training step first}"
-kubectl delete jobset qwen3-30b-a3b --ignore-not-found
-kubectl wait --for=delete pod -l jobset.sigs.k8s.io/jobset-name=qwen3-30b-a3b --timeout=300s || true
-export TRAIN_ITERS=55
-envsubst '${TRAINING_PVC} ${CHECKPOINT_PVC} ${TRAIN_ITERS} ${RUN_NAME}' < qwen3-30b-a3b-pretrain-jobset.yaml | kubectl apply -f -
-kubectl wait --for=create job/qwen3-30b-a3b-w-0 --timeout=300s
-kubectl wait --for=jsonpath='{.status.ready}'=2 job/qwen3-30b-a3b-w-0 --timeout=1200s
-# [START_EXCLUDE silent]
+# [START hypercomputer_gpu_train_qwen_megatron_gke_resume_submit]
+: "${RUN_NAME:?Export RUN_NAME from the initial pre-training step first}" \
+  "${TRAINING_PVC:?}" "${CHECKPOINT_PVC:?}" && \
+  kubectl delete jobset qwen3-30b-a3b --ignore-not-found && \
+  { kubectl wait --for=delete pod -l jobset.sigs.k8s.io/jobset-name=qwen3-30b-a3b --timeout=300s || true; } && \
+  export TRAIN_ITERS=55 && \
+  envsubst '${TRAINING_PVC} ${CHECKPOINT_PVC} ${TRAIN_ITERS} ${RUN_NAME}' < qwen3-30b-a3b-pretrain-jobset.yaml | kubectl apply -f - && \
+  kubectl wait --for=create job/qwen3-30b-a3b-w-0 --timeout=300s && \
+  kubectl wait --for=jsonpath='{.status.ready}'=2 job/qwen3-30b-a3b-w-0 --timeout=1200s
+# [END hypercomputer_gpu_train_qwen_megatron_gke_resume_submit]
+
 LIMIT=240
 count=0
 while true; do
@@ -54,11 +56,12 @@ while true; do
   sleep 10
   count=$((count + 1))
 done
-# [END_EXCLUDE]
+
+# [START hypercomputer_gpu_train_qwen_megatron_gke_resume_verify]
 kubectl wait --for=condition=Completed jobset/qwen3-30b-a3b --timeout=1800s && \
-kubectl logs --tail=-1 \
-  -l jobset.sigs.k8s.io/jobset-name=qwen3-30b-a3b,batch.kubernetes.io/job-completion-index=1 \
-  -c megatron-bridge | grep -E "iteration +(51|52|53|54|55)/" | tail -n 20
-# [END hypercomputer_gpu_train_qwen_megatron_gke_resume_training]
+  kubectl logs --tail=-1 \
+    -l jobset.sigs.k8s.io/jobset-name=qwen3-30b-a3b,batch.kubernetes.io/job-completion-index=1 \
+    -c megatron-bridge | grep -E "iteration +(51|52|53|54|55)/" | tail -n 20
+# [END hypercomputer_gpu_train_qwen_megatron_gke_resume_verify]
 
 echo "Checkpoint resumption through iteration 55 completed."

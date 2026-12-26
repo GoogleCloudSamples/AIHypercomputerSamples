@@ -27,14 +27,13 @@ gcloud auth application-default set-quota-project "${PROJECT_ID:?}"
 # [END hypercomputer_gpu_train_qwen_megatron_gke_auth_quota_project]
 
 # [START hypercomputer_gpu_train_qwen_megatron_gke_download_manifests]
-cd ..
 curl -fLO https://raw.githubusercontent.com/GoogleCloudSamples/AIHypercomputerSamples/main/gpu/training/qwen-megatron-gke/qwen3-data-prep.yaml
 curl -fLO https://raw.githubusercontent.com/GoogleCloudSamples/AIHypercomputerSamples/main/gpu/training/qwen-megatron-gke/qwen3-30b-a3b-pretrain-jobset.yaml
 # [END hypercomputer_gpu_train_qwen_megatron_gke_download_manifests]
 
-# Optional (run from the cluster-toolkit/ directory): Verify GPUDirect RDMA (gIB) bandwidth with the bundled 2-node NCCL test
+# Optional: Verify GPUDirect RDMA (gIB) bandwidth with the bundled 2-node NCCL test
 # [START hypercomputer_gpu_train_qwen_megatron_gke_nccl_test]
-NCCL_JOBSET="$(kubectl create -f examples/gke-a4/nccl-jobset-example.yaml -o jsonpath='{.metadata.name}')" && \
+NCCL_JOBSET="$(kubectl create -f cluster-toolkit/examples/gke-a4/nccl-jobset-example.yaml -o jsonpath='{.metadata.name}')" && \
   kubectl wait --for=condition=Completed "jobset/${NCCL_JOBSET}" --timeout=600s && \
   kubectl logs --tail=-1 -l "jobset.sigs.k8s.io/jobset-name=${NCCL_JOBSET},batch.kubernetes.io/job-completion-index=0" -c nccl | sed -n '/out-of-place/,$p'
 # [END hypercomputer_gpu_train_qwen_megatron_gke_nccl_test]
