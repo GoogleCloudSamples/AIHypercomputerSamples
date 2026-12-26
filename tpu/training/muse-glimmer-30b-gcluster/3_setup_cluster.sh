@@ -21,10 +21,11 @@ if gcloud storage buckets describe "gs://${TF_STATE_BUCKET:?}" --project="${PROJ
   echo "Bucket gs://${TF_STATE_BUCKET} already exists. Skipping creation."
 else
   # [START hypercomputer_tpu_train_muse_glimmer_30b_create_state_bucket]
-  gcloud storage buckets create "gs://${TF_STATE_BUCKET:?}" --project="${PROJECT_ID:?}" --location="${REGION:?}" --uniform-bucket-level-access
-  gcloud storage buckets update "gs://${TF_STATE_BUCKET:?}" --versioning
+  gcloud storage buckets create "gs://${TF_STATE_BUCKET:?}" --project="${PROJECT_ID:?}" --location="${REGION:?}" --uniform-bucket-level-access && \
+    gcloud storage buckets update "gs://${TF_STATE_BUCKET:?}" --versioning
   # [END hypercomputer_tpu_train_muse_glimmer_30b_create_state_bucket]
 fi
+[ "$?" -eq 0 ] || exit 1
 
 if gcloud storage buckets describe "gs://${BUCKET_NAME:?}" --project="${PROJECT_ID:?}" >/dev/null 2>&1; then
   echo "Bucket gs://${BUCKET_NAME} already exists. Skipping creation."
