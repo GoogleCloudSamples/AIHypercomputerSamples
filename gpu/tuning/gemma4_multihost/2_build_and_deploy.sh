@@ -70,8 +70,8 @@ DEPLOY_SUCCEEDED=false
 for attempt in $(seq 1 5); do
     set +e
 # [START hypercomputer_gpu_tune_gemma4_multihost_gke_deploy_job]
-: "${RESERVATION:?}" "${IMAGE_URL:?}" "${NUM_NODES:?}"
-kubectl delete jobset finetune-jobset --ignore-not-found=true
+: "${RESERVATION:?}" "${IMAGE_URL:?}" "${NUM_NODES:?}" && \
+kubectl delete jobset finetune-jobset --ignore-not-found=true && \
 envsubst '${RESERVATION} ${IMAGE_URL} ${NUM_NODES}' < finetune.yaml \
     | kubectl apply -f -
 # [END hypercomputer_gpu_tune_gemma4_multihost_gke_deploy_job]
