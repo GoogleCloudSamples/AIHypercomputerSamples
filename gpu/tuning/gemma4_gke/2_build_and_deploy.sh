@@ -36,10 +36,11 @@ export IMAGE_URL="${IMAGE_REGISTRY}/gemma/finetune-gemma-gpu:2.0.0"
 
 # 3. Deploy Job
 # [START hypercomputer_gpu_tune_gemma4_gke_deploy_job]
-: "${IMAGE_URL:?}" "${RESERVATION:?}"
-kubectl delete job finetune-job --ignore-not-found=true
+: "${IMAGE_URL:?}" "${RESERVATION:?}" && \
+kubectl delete job finetune-job --ignore-not-found=true && \
 envsubst '${IMAGE_URL} ${RESERVATION}' < finetune.yaml | kubectl apply -f -
 # [END hypercomputer_gpu_tune_gemma4_gke_deploy_job]
+[ "$?" -eq 0 ] || exit 1
 echo "[$(date)] ==================== Job deployed. ===================="
 
 # 4. Monitor Job
