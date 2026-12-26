@@ -52,8 +52,7 @@ esac
 mkdir -p cluster-toolkit
 curl -fsSL "https://github.com/GoogleCloudPlatform/cluster-toolkit/releases/download/${CLUSTER_TOOLKIT_VERSION}/${BUNDLE:?}" \
   | tar -xz -C cluster-toolkit
-cd cluster-toolkit
-./gcluster --version
+./cluster-toolkit/gcluster --version
 # [END hypercomputer_gpu_infer_deepseek_r1_toolkit_download]
 
 echo "Creating the Cloud Storage bucket for the Terraform state..."
@@ -69,7 +68,7 @@ fi
 
 echo "Configuring the Cluster Toolkit deployment file..."
 # [START hypercomputer_gpu_infer_deepseek_r1_deployment_configure]
-cat <<EOF > examples/gke-a4/gke-a4-deployment.yaml
+cat <<EOF > cluster-toolkit/examples/gke-a4/gke-a4-deployment.yaml
 terraform_backend_defaults:
   type: gcs
   configuration:
@@ -110,9 +109,9 @@ EOF
 
 echo "Deploying the cluster (this takes ~20-45 minutes)..."
 # [START hypercomputer_gpu_infer_deepseek_r1_cluster_create]
-./gcluster deploy -d examples/gke-a4/gke-a4-deployment.yaml examples/gke-a4/gke-a4.yaml \
+(cd cluster-toolkit && ./gcluster deploy -d examples/gke-a4/gke-a4-deployment.yaml examples/gke-a4/gke-a4.yaml \
     --download-dependencies \
-    --auto-approve -w
+    --auto-approve -w)
 # [END hypercomputer_gpu_infer_deepseek_r1_cluster_create]
 
 # [START hypercomputer_gpu_infer_deepseek_r1_cluster_get_creds]

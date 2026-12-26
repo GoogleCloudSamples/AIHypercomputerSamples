@@ -27,14 +27,13 @@ gcloud auth application-default set-quota-project "${PROJECT_ID:?}"
 # [END hypercomputer_gpu_infer_deepseek_r1_auth_quota_project]
 
 # [START hypercomputer_gpu_infer_deepseek_r1_download_manifests]
-cd ..
 curl -fsSLO https://raw.githubusercontent.com/GoogleCloudSamples/AIHypercomputerSamples/main/gpu/inference/deepseek-r1-gcluster/download_model.yaml
 curl -fsSLO https://raw.githubusercontent.com/GoogleCloudSamples/AIHypercomputerSamples/main/gpu/inference/deepseek-r1-gcluster/deepseek_r1_server.yaml
 curl -fsSLO https://raw.githubusercontent.com/GoogleCloudSamples/AIHypercomputerSamples/main/gpu/inference/deepseek-r1-gcluster/deepseek_r1_8k_1k.yaml
 # [END hypercomputer_gpu_infer_deepseek_r1_download_manifests]
 
 # [START hypercomputer_gpu_infer_deepseek_r1_toolkit_help]
-./gcluster --help
+./cluster-toolkit/gcluster --help
 # [END hypercomputer_gpu_infer_deepseek_r1_toolkit_help]
 
 # [START hypercomputer_gpu_infer_deepseek_r1_download_job_logs]
