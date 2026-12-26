@@ -97,57 +97,63 @@ done
 echo "Deleting VPC Networks and Subnets..."
 
 # [START hypercomputer_gpu_train_ray_verl_std_delete_networks]
-: "${PROJECT_ID:?Set PROJECT_ID first}" "${CONTROL_PLANE_REGION:?Set CONTROL_PLANE_REGION first}" "${GVNIC_NETWORK_PREFIX:?Set GVNIC_NETWORK_PREFIX first}" "${RDMA_NETWORK_PREFIX:?Set RDMA_NETWORK_PREFIX first}"
-# Function to safely delete all firewall rules for a given network
-delete_network_firewalls() {
-  local NET_NAME=$1
-  echo "Deleting all firewall rules associated with network ${NET_NAME}..."
-  for rule in $(gcloud compute firewall-rules list --filter="network~/${NET_NAME}$" --format="value(name)" --project=${PROJECT_ID}); do
-    echo "Deleting firewall rule ${rule}..."
-    gcloud compute firewall-rules delete ${rule} --project=${PROJECT_ID} --quiet
-  done
-}
-
-# Delete Firewalls for both networks
-delete_network_firewalls "${RDMA_NETWORK_PREFIX}-net"
-delete_network_firewalls "${GVNIC_NETWORK_PREFIX}-net"
-
-# Delete RDMA subnets
-echo "Deleting RDMA subnets..."
-for N in $(seq 0 7); do
-  if gcloud compute networks subnets describe ${RDMA_NETWORK_PREFIX}-sub-$N --region=${CONTROL_PLANE_REGION} --project=${PROJECT_ID} >/dev/null 2>&1; then
-    echo "Deleting subnet ${RDMA_NETWORK_PREFIX}-sub-$N..."
-    gcloud compute networks subnets delete ${RDMA_NETWORK_PREFIX}-sub-$N --region=${CONTROL_PLANE_REGION} --project=${PROJECT_ID} --quiet
-  fi
-done
-
-# Delete GVNIC subnet
-if gcloud compute networks subnets describe ${GVNIC_NETWORK_PREFIX}-sub --region=${CONTROL_PLANE_REGION} --project=${PROJECT_ID} >/dev/null 2>&1; then
-  echo "Deleting GVNIC subnet ${GVNIC_NETWORK_PREFIX}-sub..."
-  gcloud compute networks subnets delete ${GVNIC_NETWORK_PREFIX}-sub --region=${CONTROL_PLANE_REGION} --project=${PROJECT_ID} --quiet
-fi
-
-# Function to delete VPC Network with retry and firewall re-purge
-delete_vpc_network_with_retry() {
-  local NET_NAME=$1
-  if gcloud compute networks describe ${NET_NAME} --project=${PROJECT_ID} >/dev/null 2>&1; then
-    echo "Deleting network ${NET_NAME}..."
-    for attempt in {1..6}; do
-      delete_network_firewalls "${NET_NAME}"
-      if gcloud compute networks delete ${NET_NAME} --project=${PROJECT_ID} --quiet; then
-        echo "Successfully deleted network ${NET_NAME}"
-        return 0
-      fi
-      echo "Failed to delete network ${NET_NAME} on attempt ${attempt}. Retrying in 10s..."
-      sleep 10
+: "${PROJECT_ID:?Set PROJECT_ID first}" "${CONTROL_PLANE_REGION:?Set CONTROL_PLANE_REGION first}" "${GVNIC_NETWORK_PREFIX:?Set GVNIC_NETWORK_PREFIX first}" "${RDMA_NETWORK_PREFIX:?Set RDMA_NETWORK_PREFIX first}" && (
+  # Function to safely delete all firewall rules for a given network
+  delete_network_firewalls() {
+    local NET_NAME=$1
+    echo "Deleting all firewall rules associated with network ${NET_NAME}..."
+    for rule in $(gcloud compute firewall-rules list --filter="network~/${NET_NAME}$" --format="value(name)" --project=${PROJECT_ID}); do
+      echo "Deleting firewall rule ${rule}..."
+      gcloud compute firewall-rules delete ${rule} --project=${PROJECT_ID} --quiet
     done
-    return 1
-  fi
-}
+  }
 
-# Delete Networks safely with retry
-delete_vpc_network_with_retry "${RDMA_NETWORK_PREFIX}-net"
-delete_vpc_network_with_retry "${GVNIC_NETWORK_PREFIX}-net"
+  # Delete Firewalls for both networks
+  delete_network_firewalls "${RDMA_NETWORK_PREFIX}-net"
+  delete_network_firewalls "${GVNIC_NETWORK_PREFIX}-net"
+
+  # Delete RDMA subnets
+  echo "Deleting RDMA subnets..."
+  for N in $(seq 0 7); do
+    if gcloud compute networks subnets describe ${RDMA_NETWORK_PREFIX}-sub-$N --region=${CONTROL_PLANE_REGION} --project=${PROJECT_ID} >/dev/null 2>&1; then
+      echo "Deleting subnet ${RDMA_NETWORK_PREFIX}-sub-$N..."
+      gcloud compute networks subnets delete ${RDMA_NETWORK_PREFIX}-sub-$N --region=${CONTROL_PLANE_REGION} --project=${PROJECT_ID} --quiet
+    fi
+  done
+
+  # Delete GVNIC subnet
+  if gcloud compute networks subnets describe ${GVNIC_NETWORK_PREFIX}-sub --region=${CONTROL_PLANE_REGION} --project=${PROJECT_ID} >/dev/null 2>&1; then
+    echo "Deleting GVNIC subnet ${GVNIC_NETWORK_PREFIX}-sub..."
+    gcloud compute networks subnets delete ${GVNIC_NETWORK_PREFIX}-sub --region=${CONTROL_PLANE_REGION} --project=${PROJECT_ID} --quiet
+  fi
+
+  # Function to delete VPC Network with retry and firewall re-purge
+  delete_vpc_network_with_retry() {
+    local NET_NAME=$1
+    local net_found
+    net_found="$(gcloud compute networks list --filter="name=${NET_NAME}" --format="value(name)" --project="${PROJECT_ID}")" || return 1
+    if [ -n "${net_found}" ]; then
+      echo "Deleting network ${NET_NAME}..."
+      for attempt in {1..6}; do
+        delete_network_firewalls "${NET_NAME}"
+        if gcloud compute networks delete ${NET_NAME} --project=${PROJECT_ID} --quiet; then
+          echo "Successfully deleted network ${NET_NAME}"
+          return 0
+        fi
+        echo "Failed to delete network ${NET_NAME} on attempt ${attempt}. Retrying in 10s..."
+        sleep 10
+      done
+      return 1
+    fi
+  }
+
+  # Delete Networks safely with retry
+  net_rc=0
+  delete_vpc_network_with_retry "${RDMA_NETWORK_PREFIX}-net" || net_rc=1
+  delete_vpc_network_with_retry "${GVNIC_NETWORK_PREFIX}-net" || net_rc=1
+  [ "${net_rc}" -eq 0 ]
+)
 # [END hypercomputer_gpu_train_ray_verl_std_delete_networks]
+[ "$?" -eq 0 ] || exit 1
 
 echo "=== Cleanup Complete ==="
