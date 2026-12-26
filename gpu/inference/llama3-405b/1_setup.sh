@@ -113,10 +113,11 @@ if ! gcloud storage buckets describe "gs://${GCS_BUCKET:?}" --project="${PROJECT
       --default-storage-class=STANDARD \
       --project="${PROJECT_ID}" \
       --location="${REGION:?}" \
-      --uniform-bucket-level-access
+      --uniform-bucket-level-access && \
   gcloud storage buckets update "gs://${GCS_BUCKET}" --versioning
 fi
 # [END hypercomputer_gpu_infer_llama3_405b_create_tf_bucket]
+[ "$?" -eq 0 ] || exit 1
 
 echo "[$(date)] ==================== Configuring gke-a4 deployment blueprint... ===================="
 # [START hypercomputer_gpu_infer_llama3_405b_configure_blueprint]

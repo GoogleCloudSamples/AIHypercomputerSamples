@@ -27,16 +27,18 @@ fi
 
 # [START hypercomputer_gpu_infer_llama3_405b_create_weights_bucket]
 GSA=$(kubectl get sa workload-identity-k8s-sa -o jsonpath='{.metadata.annotations.iam\.gke\.io/gcp-service-account}')
-: "${GSA:?workload-identity-k8s-sa is missing the iam.gke.io/gcp-service-account annotation}"
+: "${GSA:?workload-identity-k8s-sa is missing the iam.gke.io/gcp-service-account annotation}" && \
 gcloud storage buckets add-iam-policy-binding "gs://${GCS_BUCKET:?}" \
     --member="serviceAccount:${GSA}" \
     --role="roles/storage.objectUser"
 # [END hypercomputer_gpu_infer_llama3_405b_create_weights_bucket]
+[ "$?" -eq 0 ] || exit 1
 
 echo "[$(date)] ==================== Staging Llama 3.1 405B model weights to gs://${GCS_BUCKET}... ===================="
 # [START hypercomputer_gpu_infer_llama3_405b_stage_weights]
-kubectl delete job llama3-405b-stage-weights --ignore-not-found
-envsubst '${GCS_BUCKET}' < llama3.1-405b-stage-weights-job.yaml | kubectl apply -f -
+: "${GCS_BUCKET:?}" && \
+kubectl delete job llama3-405b-stage-weights --ignore-not-found && \
+envsubst '${GCS_BUCKET}' < llama3.1-405b-stage-weights-job.yaml | kubectl apply -f - &&
 # [START_EXCLUDE silent]
 (
   _i=0
@@ -56,10 +58,11 @@ envsubst '${GCS_BUCKET}' < llama3.1-405b-stage-weights-job.yaml | kubectl apply 
   done
   echo "Error: timed out after 2h waiting for job/llama3-405b-stage-weights." >&2
   exit 1
-)
+) &&
 # [END_EXCLUDE]
 kubectl wait --for=condition=complete job/llama3-405b-stage-weights --timeout=7200s
 # [END hypercomputer_gpu_infer_llama3_405b_stage_weights]
+[ "$?" -eq 0 ] || exit 1
 
 shards="$( (gcloud storage ls "gs://${GCS_BUCKET}/hf_models/models--nvidia--llama-3_1-405b-instruct-fp8/*.safetensors" 2>/dev/null || true) | wc -l | tr -d ' ')"
 if [ "${shards}" -ne 86 ]; then
@@ -74,8 +77,10 @@ kubectl delete job llama3-405b-stage-weights --ignore-not-found
 
 echo "[$(date)] ==================== Deploying Llama 3.1 405B PD-disaggregated server... ===================="
 # [START hypercomputer_gpu_infer_llama3_405b_deploy]
+: "${GCS_BUCKET:?}" && \
 envsubst '${GCS_BUCKET}' < llama3.1-405b-singlehost-a4-gcsfuse.yaml | kubectl apply -f -
 # [END hypercomputer_gpu_infer_llama3_405b_deploy]
+[ "$?" -eq 0 ] || exit 1
 
 echo "Waiting for Llama 3.1 405B frontend, prefill, and decode pods to be created..."
 timeout=600
