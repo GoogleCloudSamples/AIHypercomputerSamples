@@ -92,10 +92,15 @@ if ! gcloud storage buckets describe "gs://${GCS_BUCKET:?}" --project="${PROJECT
       --default-storage-class=STANDARD \
       --project="${PROJECT_ID}" \
       --location="${REGION:?}" \
-      --uniform-bucket-level-access
+      --uniform-bucket-level-access && \
+  gcloud storage buckets update "gs://${GCS_BUCKET}" --versioning
+# [START_EXCLUDE silent]
+else
+  gcloud storage buckets update "gs://${GCS_BUCKET}" --versioning
+# [END_EXCLUDE]
 fi
-gcloud storage buckets update "gs://${GCS_BUCKET}" --versioning
 # [END hypercomputer_gpu_infer_qwen38_2t_create_tf_bucket]
+[ "$?" -eq 0 ] || exit 1
 
 echo "[$(date)] ==================== Configuring gke-a4 deployment blueprint... ===================="
 # [START hypercomputer_gpu_infer_qwen38_2t_configure_blueprint]

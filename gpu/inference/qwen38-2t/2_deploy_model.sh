@@ -27,34 +27,39 @@ fi
 
 # [START hypercomputer_gpu_infer_qwen38_2t_create_weights_bucket]
 GSA=$(kubectl get sa workload-identity-k8s-sa -o jsonpath='{.metadata.annotations.iam\.gke\.io/gcp-service-account}')
-: "${GSA:?workload-identity-k8s-sa annotation missing}"
+: "${GSA:?workload-identity-k8s-sa annotation missing}" && \
 gcloud storage buckets add-iam-policy-binding "gs://${GCS_BUCKET:?}" \
     --member="serviceAccount:${GSA}" \
     --role="roles/storage.objectUser"
 # [END hypercomputer_gpu_infer_qwen38_2t_create_weights_bucket]
+[ "$?" -eq 0 ] || exit 1
 
 echo "[$(date)] ==================== Staging Qwen 3.8 2.4T model weights to gs://${GCS_BUCKET}... ===================="
 # [START hypercomputer_gpu_infer_qwen38_2t_stage_weights]
-kubectl delete job qwen3-8-2-4t-stage-weights --ignore-not-found
-envsubst '${GCS_BUCKET}' < qwen3.8-2.4t-nvfp4-stage-weights-job.yaml | kubectl apply -f -
+: "${GCS_BUCKET:?}" && \
+kubectl delete job qwen3-8-2-4t-stage-weights --ignore-not-found && \
+envsubst '${GCS_BUCKET}' < qwen3.8-2.4t-nvfp4-stage-weights-job.yaml | kubectl apply -f - &&
 # [START_EXCLUDE silent]
-_stage_deadline=$((SECONDS + 7200))
-_stage_status=""
-while [ "${SECONDS}" -lt "${_stage_deadline}" ]; do
-  if [ "$(kubectl get job qwen3-8-2-4t-stage-weights -o jsonpath='{.status.conditions[?(@.type=="Complete")].status}' 2>/dev/null || true)" = "True" ]; then
-    _stage_status="Complete"
-    break
-  fi
-  if [ "$(kubectl get job qwen3-8-2-4t-stage-weights -o jsonpath='{.status.conditions[?(@.type=="Failed")].status}' 2>/dev/null || true)" = "True" ]; then
-    _stage_status="Failed"
-    break
-  fi
-  sleep 15
-done
-[ "${_stage_status}" = "Complete" ] || { echo "Staging job did not complete (status=${_stage_status:-timeout})." >&2; kubectl describe job qwen3-8-2-4t-stage-weights >&2; false; }
+{
+  _stage_deadline=$((SECONDS + 7200))
+  _stage_status=""
+  while [ "${SECONDS}" -lt "${_stage_deadline}" ]; do
+    if [ "$(kubectl get job qwen3-8-2-4t-stage-weights -o jsonpath='{.status.conditions[?(@.type=="Complete")].status}' 2>/dev/null || true)" = "True" ]; then
+      _stage_status="Complete"
+      break
+    fi
+    if [ "$(kubectl get job qwen3-8-2-4t-stage-weights -o jsonpath='{.status.conditions[?(@.type=="Failed")].status}' 2>/dev/null || true)" = "True" ]; then
+      _stage_status="Failed"
+      break
+    fi
+    sleep 15
+  done
+  [ "${_stage_status}" = "Complete" ] || { echo "Staging job did not complete (status=${_stage_status:-timeout})." >&2; kubectl describe job qwen3-8-2-4t-stage-weights >&2; false; }
+} &&
 # [END_EXCLUDE]
 kubectl wait --for=condition=complete job/qwen3-8-2-4t-stage-weights --timeout=7200s
 # [END hypercomputer_gpu_infer_qwen38_2t_stage_weights]
+[ "$?" -eq 0 ] || exit 1
 
 echo "Verifying all 200 safetensors shards are present in gs://${GCS_BUCKET}..."
 shard_count="$(gcloud storage ls "gs://${GCS_BUCKET}/hf_models/models--nvidia--qwen3_8-2_4t-a95b-nvfp4/*.safetensors" | wc -l | tr -d ' ')"
@@ -69,9 +74,10 @@ kubectl delete job qwen3-8-2-4t-stage-weights --ignore-not-found
 
 echo "[$(date)] ==================== Deploying Qwen 3.8 2.4T multihost PD-disaggregated server... ===================="
 # [START hypercomputer_gpu_infer_qwen38_2t_deploy]
-: "${GCS_BUCKET:?}"
+: "${GCS_BUCKET:?}" && \
 envsubst '${GCS_BUCKET}' < qwen3.8-2.4t-nvfp4-multihost-a4-gcsfuse.yaml | kubectl apply -f -
 # [END hypercomputer_gpu_infer_qwen38_2t_deploy]
+[ "$?" -eq 0 ] || exit 1
 
 echo "Waiting for Qwen 3.8 2.4T frontend, prefill, and decode pods to be created..."
 timeout=600
