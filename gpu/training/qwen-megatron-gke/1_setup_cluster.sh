@@ -57,6 +57,7 @@ gcloud storage buckets create "gs://${BUCKET_NAME:?}" \
   gcloud storage buckets update "gs://${BUCKET_NAME:?}" --versioning
 # [END hypercomputer_gpu_train_qwen_megatron_gke_tf_bucket_create]
 fi
+[ "$?" -eq 0 ] || exit 1
 
 echo "Configuring the Cluster Toolkit deployment file..."
 # [START hypercomputer_gpu_train_qwen_megatron_gke_deployment_configure]

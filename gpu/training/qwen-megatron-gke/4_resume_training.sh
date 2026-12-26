@@ -33,6 +33,7 @@ echo "Relaunching Qwen3-30B-A3B JobSet (RUN_NAME=${RUN_NAME:-}) to resume from i
   kubectl wait --for=create job/qwen3-30b-a3b-w-0 --timeout=300s && \
   kubectl wait --for=jsonpath='{.status.ready}'=2 job/qwen3-30b-a3b-w-0 --timeout=1200s
 # [END hypercomputer_gpu_train_qwen_megatron_gke_resume_submit]
+[ "$?" -eq 0 ] || exit 1
 
 LIMIT=240
 count=0
@@ -63,5 +64,6 @@ kubectl wait --for=condition=Completed jobset/qwen3-30b-a3b --timeout=1800s && \
     -l jobset.sigs.k8s.io/jobset-name=qwen3-30b-a3b,batch.kubernetes.io/job-completion-index=1 \
     -c megatron-bridge | grep -E "iteration +(51|52|53|54|55)/" | tail -n 20
 # [END hypercomputer_gpu_train_qwen_megatron_gke_resume_verify]
+[ "$?" -eq 0 ] || exit 1
 
 echo "Checkpoint resumption through iteration 55 completed."
