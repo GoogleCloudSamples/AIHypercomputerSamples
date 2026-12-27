@@ -51,7 +51,8 @@ if [[ "${TPU_TYPE:-v7x}" == "v6e" ]]; then
           "messages": [
               {"role": "user", "content": "Hello! Tell me a joke."}
           ],
-          "max_tokens": 512,
+          "chat_template_kwargs": {"enable_thinking": false},
+          "max_tokens": 1024,
           "temperature": 0.7
       }' | jq .
   # [END hypercomputer_tpu_infer_qwen3_5_397b_interact_v6]
@@ -65,6 +66,7 @@ else
           "messages": [
               {"role": "user", "content": "Hello! Tell me a joke."}
           ],
+          "chat_template_kwargs": {"enable_thinking": false},
           "max_tokens": 1024,
           "temperature": 0.7
       }' | jq .
