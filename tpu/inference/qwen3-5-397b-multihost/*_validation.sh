@@ -67,7 +67,8 @@ RESPONSE=$(curl -s http://127.0.0.1:10000/v1/chat/completions \
         "messages": [
             {"role": "user", "content": "Hello! Tell me a short joke."}
         ],
-        "max_tokens": 64,
+        "chat_template_kwargs": {"enable_thinking": false},
+        "max_tokens": 1024,
         "temperature": 0.7
     }')
 

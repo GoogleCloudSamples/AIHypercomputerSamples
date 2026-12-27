@@ -158,6 +158,7 @@ kubectl exec job/vllm-qwen3-5-397b-pd-disagg-v7x-proxy-0 -c vllm-tpu-proxy -- \
         "messages": [
             {"role": "user", "content": "Hello! Tell me a short joke."}
         ],
+        "chat_template_kwargs": {"enable_thinking": false},
         "max_tokens": 1024,
         "temperature": 0.7
     }'
@@ -176,7 +177,8 @@ kubectl exec job/vllm-qwen3-30b-pd-disagg-v6e-proxy-0 -c vllm-tpu-proxy -- \
         "messages": [
             {"role": "user", "content": "Hello! Tell me a short joke."}
         ],
-        "max_tokens": 512,
+        "chat_template_kwargs": {"enable_thinking": false},
+        "max_tokens": 1024,
         "temperature": 0.7
     }'
 # [END hypercomputer_tpu_infer_qwen3_5_397b_multihost_v6e_test_inference]
