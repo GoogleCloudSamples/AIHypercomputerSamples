@@ -54,7 +54,8 @@ response=$(curl -fsS http://127.0.0.1:8000/v1/chat/completions \
   -d '{
     "model": "nvidia/Qwen3.8-2.4T-A95B-NVFP4",
     "messages": [{"role": "user", "content": "Explain KV-cache disaggregation in one sentence."}],
-    "max_tokens": 64
+    "chat_template_kwargs": {"enable_thinking": false},
+    "max_tokens": 512
   }')
 
 echo "Verifying JSON completion structure..."

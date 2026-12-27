@@ -39,7 +39,8 @@ cat << 'EOF' | jq .
 {
   "model": "nvidia/Qwen3.8-2.4T-A95B-NVFP4",
   "messages": [{"role": "user", "content": "Explain KV-cache disaggregation in one sentence."}],
-  "max_tokens": 64
+  "chat_template_kwargs": {"enable_thinking": false},
+  "max_tokens": 512
 }
 EOF
 
@@ -52,7 +53,8 @@ kubectl exec "${ROUTER_POD:?frontend pod not found}" -- \
     -d '{
       "model": "nvidia/Qwen3.8-2.4T-A95B-NVFP4",
       "messages": [{"role": "user", "content": "Explain KV-cache disaggregation in one sentence."}],
-      "max_tokens": 64
+      "chat_template_kwargs": {"enable_thinking": false},
+      "max_tokens": 512
     }' | jq .
 # [END hypercomputer_gpu_infer_qwen38_2t_interact]
 echo "[$(date)] ==================== Interaction with the model finished. ===================="
