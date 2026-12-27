@@ -87,7 +87,7 @@ kubectl exec job/vllm-r1-leader-0 -c vllm-leader -- \
         "messages": [
             {"role": "user", "content": "Explain tensor parallelism in one sentence."}
         ],
-        "max_tokens": 512,
+        "max_tokens": 2048,
         "temperature": 0.6
     }'
 # [END hypercomputer_gpu_infer_deepseek_r1_text_request]

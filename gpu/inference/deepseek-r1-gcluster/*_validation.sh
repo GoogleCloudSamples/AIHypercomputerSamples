@@ -48,7 +48,7 @@ RESPONSE=$(curl -sf http://localhost:8080/v1/chat/completions \
         "messages": [
             {"role": "user", "content": "Explain tensor parallelism in one sentence."}
         ],
-        "max_tokens": 100,
+        "max_tokens": 2048,
         "temperature": 0.6
     }')
 echo "${RESPONSE}" | jq .
