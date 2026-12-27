@@ -28,7 +28,7 @@ curl -s -X POST http://localhost:8000/v1/chat/completions \
     "messages": [
       {"role": "user", "content": "Explain quicksort in two sentences."}
     ],
-    "max_tokens": 60,
+    "max_tokens": 256,
     "temperature": 0.0
   }'
 # [END hypercomputer_tpu_infer_qwen3_coder_test_inference]
@@ -41,7 +41,7 @@ curl -s -X POST http://localhost:8000/v1/chat/completions \
     "messages": [
       {"role": "user", "content": "Explain quicksort in two sentences."}
     ],
-    "max_tokens": 60,
+    "max_tokens": 256,
     "temperature": 0.0
   }'
 # [END hypercomputer_tpu_infer_qwen3_coder_test_inference_v6e]

@@ -52,7 +52,7 @@ kubectl exec deployment/sglang-router -c router -- \
     "messages": [
       {"role": "user", "content": "Explain quicksort in two sentences."}
     ],
-    "max_tokens": 60,
+    "max_tokens": 256,
     "temperature": 0.0
   }'
 # [END hypercomputer_tpu_infer_qwen3_coder_test_inference]
@@ -66,7 +66,7 @@ kubectl exec deployment/sglang-router -c router -- \
     "messages": [
       {"role": "user", "content": "Explain quicksort in two sentences."}
     ],
-    "max_tokens": 60,
+    "max_tokens": 256,
     "temperature": 0.0
   }'
 # [END hypercomputer_tpu_infer_qwen3_coder_test_inference_v6e]
