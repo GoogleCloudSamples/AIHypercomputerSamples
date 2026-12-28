@@ -158,3 +158,8 @@ gcloud storage ls -r -l --readable-sizes "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/h
   rm -rf .ghpc "${CLUSTER_NAME:?}" gke-templates && \
   echo "Cleanup complete."
 # [END hypercomputer_tpu_tune_gemma4_26b_rl_cleanup_storage_v2]
+
+# [START hypercomputer_tpu_tune_gemma4_26b_rl_download_tensorboard]
+mkdir -p /tmp/tb-logs && \
+  gcloud storage cp --recursive "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/trained/${RUN_NAME:?}/tensorboard" /tmp/tb-logs
+# [END hypercomputer_tpu_tune_gemma4_26b_rl_download_tensorboard]
