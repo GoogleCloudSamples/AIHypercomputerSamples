@@ -66,7 +66,7 @@ kubectl ray session ray-cluster-kuberay
 # [END hypercomputer_gpu_tune_gemma3_27b_nemo_rl_launch_ray_session]
 
 # [START hypercomputer_gpu_tune_gemma3_27b_nemo_rl_job_submit]
-bash gemma3-27b-it/gemma3-27b-gsm8k.sh
+bash gemma3-27b-gsm8k.sh
 # [END hypercomputer_gpu_tune_gemma3_27b_nemo_rl_job_submit]
 
 
