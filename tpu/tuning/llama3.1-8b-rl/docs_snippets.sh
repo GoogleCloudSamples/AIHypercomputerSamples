@@ -18,3 +18,7 @@ set -euo pipefail
 # [START hypercomputer_tpu_tune_llama_rl_ssh]
 gcloud compute ssh "${TPU_NAME}" --zone "${ZONE}" --project "${PROJECT}"
 # [END hypercomputer_tpu_tune_llama_rl_ssh]
+
+# [START hypercomputer_tpu_tune_llama_rl_verify_cleanup]
+gcloud compute instances list --project="${PROJECT}" --filter="name=${TPU_NAME}"
+# [END hypercomputer_tpu_tune_llama_rl_verify_cleanup]
