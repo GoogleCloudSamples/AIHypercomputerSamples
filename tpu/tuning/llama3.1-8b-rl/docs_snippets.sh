@@ -22,3 +22,7 @@ gcloud compute ssh "${TPU_NAME}" --zone "${ZONE}" --project "${PROJECT}"
 # [START hypercomputer_tpu_tune_llama_rl_verify_cleanup]
 gcloud compute instances list --project="${PROJECT}" --filter="name=${TPU_NAME}"
 # [END hypercomputer_tpu_tune_llama_rl_verify_cleanup]
+
+# [START hypercomputer_tpu_tune_llama_rl_list_tensorboard]
+ls -lh "${BASE_OUTPUT_DIRECTORY:?}/${RUN_NAME:?}/tensorboard"
+# [END hypercomputer_tpu_tune_llama_rl_list_tensorboard]
