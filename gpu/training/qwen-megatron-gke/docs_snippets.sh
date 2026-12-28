@@ -65,3 +65,8 @@ grep -E "(latest_checkpointed_iteration\.txt|iter_00000(25|50)/)$" /tmp/checkpoi
 grep -c '\.distcp$' /tmp/checkpoint-iter25.txt /tmp/checkpoint-iter50.txt
 grep -E "(run_config\.yaml|train_state\.pt)$" /tmp/checkpoint-iter25.txt /tmp/checkpoint-iter50.txt
 # [END hypercomputer_gpu_train_qwen_megatron_gke_verify_ckpt_dirs_grep]
+
+# [START hypercomputer_gpu_train_qwen_megatron_gke_download_tensorboard]
+mkdir -p /tmp/tb-logs && \
+  gcloud storage cp --recursive "gs://${CHECKPOINT_BUCKET:?}/${RUN_NAME:?}/tb-logs" /tmp/tb-logs
+# [END hypercomputer_gpu_train_qwen_megatron_gke_download_tensorboard]
