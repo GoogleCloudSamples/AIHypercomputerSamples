@@ -36,6 +36,7 @@ kubectl logs -f -l job-name=llama3-405b-stage-weights -c download --prefix
 # [END hypercomputer_gpu_infer_llama3_405b_stage_weights_logs]
 
 # [START hypercomputer_gpu_infer_llama3_405b_stage_weights_logs_upload]
+kubectl wait --for=condition=Initialized pod -l job-name=llama3-405b-stage-weights --timeout=1800s
 kubectl logs -f -l job-name=llama3-405b-stage-weights -c upload --prefix
 # [END hypercomputer_gpu_infer_llama3_405b_stage_weights_logs_upload]
 
