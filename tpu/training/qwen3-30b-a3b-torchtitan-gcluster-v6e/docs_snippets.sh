@@ -70,3 +70,8 @@ gcloud artifacts repositories delete "${AR_REPO:?}" --location "${REGION:?}" --p
 cd ~
 rm -rf "${WORK_DIR:?}"
 # [END hypercomputer_tpu_train_qwen3_30b_a3b_delete_resources]
+
+# [START hypercomputer_tpu_train_qwen3_30b_a3b_download_tensorboard]
+mkdir -p /tmp/tb-logs && \
+  gcloud storage cp --recursive "${BASE_OUTPUT_DIR:?}/${WORKLOAD_NAME:?}/tb" /tmp/tb-logs
+# [END hypercomputer_tpu_train_qwen3_30b_a3b_download_tensorboard]
