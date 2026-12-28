@@ -36,6 +36,7 @@ kubectl logs -f -l job-name=qwen3-8-2-4t-stage-weights -c download --prefix --ma
 # [END hypercomputer_gpu_infer_qwen38_2t_stage_weights_logs]
 
 # [START hypercomputer_gpu_infer_qwen38_2t_stage_weights_upload_logs]
+kubectl wait --for=condition=Initialized pod -l job-name=qwen3-8-2-4t-stage-weights --timeout=1800s
 kubectl logs -f -l job-name=qwen3-8-2-4t-stage-weights -c upload --prefix --max-log-requests=4
 # [END hypercomputer_gpu_infer_qwen38_2t_stage_weights_upload_logs]
 
