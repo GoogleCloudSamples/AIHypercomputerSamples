@@ -36,6 +36,7 @@ fi
 # [END hypercomputer_gpu_infer_llama3_405b_deploy_cleanup]
 
 if gcloud container clusters describe "${CLUSTER_NAME:?}" --location="${REGION:?}" --project="${PROJECT_ID:?}" >/dev/null 2>&1; then
+  if gcloud container clusters get-credentials "${CLUSTER_NAME:?}" --location="${REGION:?}" --project="${PROJECT_ID:?}"; then
 # [START hypercomputer_gpu_infer_llama3_405b_dynamo_cleanup]
 for _rel in dynamo-platform kai-scheduler; do
   if helm status "${_rel}" >/dev/null 2>&1; then
@@ -47,12 +48,15 @@ done
 # [START hypercomputer_gpu_infer_llama3_405b_secret_cleanup]
 kubectl delete secret hf-secret --ignore-not-found
 # [END hypercomputer_gpu_infer_llama3_405b_secret_cleanup]
+  else
+    echo "Warning: failed to fetch kubectl credentials for ${CLUSTER_NAME}; skipping Helm and secret cleanup." >&2
+  fi
 fi
 
 echo "[$(date)] ==================== Destroying GKE A4 cluster ${CLUSTER_NAME}... ===================="
 # Continuously clear org-enforced firewall rules on VPC and GKE ANP networks so Terraform/GKE teardown is not blocked
 CLUSTER_ID=$(gcloud container clusters describe "${CLUSTER_NAME}" --location="${REGION}" --project="${PROJECT_ID}" --format="value(id)" 2>/dev/null || true)
-FW_FILTER="network:${CLUSTER_NAME}-net-0${CLUSTER_ID:+ OR network ~ gke-anp-${CLUSTER_ID:0:8} OR name ~ ${CLUSTER_ID:0:8}}"
+FW_FILTER="network~/${CLUSTER_NAME}-net-0\$${CLUSTER_ID:+ OR network ~ gke-anp-${CLUSTER_ID:0:8} OR name ~ ${CLUSTER_ID:0:8}}"
 (
   while true; do
     gcloud compute firewall-rules list --project="${PROJECT_ID}" --filter="${FW_FILTER}" --format="value(name)" 2>/dev/null \
