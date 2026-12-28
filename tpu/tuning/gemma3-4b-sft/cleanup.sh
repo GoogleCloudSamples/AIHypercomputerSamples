@@ -19,16 +19,17 @@ FIREWALL_RULE_NAME="allow-ssh-from-iap-${NAME}"
 
 # Remove all resources created by your sample.
 # [START hypercomputer_tpu_tune_gemma3_sft_cleanup]
-# 1. Delete TPU instance
-echo "Deleting TPU instance: ${NAME}..."
 gcloud compute instances delete "${NAME}" \
     --zone="${ZONE}" \
     --project="${PROJECT}" \
-    --quiet || true
-
-# 2. Delete IAP firewall rule
-echo "Deleting firewall rule: ${FIREWALL_RULE_NAME}..."
-gcloud compute firewall-rules delete "${FIREWALL_RULE_NAME}" \
-    --project="${PROJECT}" \
-    --quiet || true
+    --quiet
 # [END hypercomputer_tpu_tune_gemma3_sft_cleanup]
+
+# Delete CI IAP firewall rule if 2_run_script.sh created it.
+if gcloud compute firewall-rules describe "${FIREWALL_RULE_NAME}" \
+    --project="${PROJECT}" >/dev/null 2>&1; then
+  echo "Deleting firewall rule: ${FIREWALL_RULE_NAME}..."
+  gcloud compute firewall-rules delete "${FIREWALL_RULE_NAME}" \
+      --project="${PROJECT}" \
+      --quiet
+fi

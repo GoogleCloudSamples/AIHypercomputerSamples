@@ -18,3 +18,7 @@ set -euo pipefail
 # [START hypercomputer_tpu_tune_gemma3_sft_ssh]
 gcloud compute ssh "${NAME}" --zone "${ZONE}" --project "${PROJECT}"
 # [END hypercomputer_tpu_tune_gemma3_sft_ssh]
+
+# [START hypercomputer_tpu_tune_gemma3_sft_verify_cleanup]
+gcloud compute instances list --project="${PROJECT}" --filter="name=${NAME}"
+# [END hypercomputer_tpu_tune_gemma3_sft_verify_cleanup]

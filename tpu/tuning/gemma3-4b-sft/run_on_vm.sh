@@ -118,3 +118,7 @@ python3 -m maxtext.checkpoint_conversion.to_huggingface \
     use_multimodal=False \
     weight_dtype=bfloat16
 # [END hypercomputer_tpu_tune_gemma3_sft_tune_5_convert]
+
+# [START hypercomputer_tpu_tune_gemma3_sft_verify_export]
+ls -lh "${HF_EXPORT}"
+# [END hypercomputer_tpu_tune_gemma3_sft_verify_export]
