@@ -98,13 +98,13 @@ pw_p.write_text(pw)
 PY
 
 # Configure IAM for the service accounts created by cluster-toolkit
-gcloud projects add-iam-policy-binding "${PROJECT:?}" --member="serviceAccount:${CLUSTER_NAME:?}-gke-wl-sa@${PROJECT}.iam.gserviceaccount.com" --role="roles/storage.admin" --quiet
-gcloud projects add-iam-policy-binding "${PROJECT:?}" --member="serviceAccount:${CLUSTER_NAME:?}-gke-np-sa@${PROJECT}.iam.gserviceaccount.com" --role="roles/storage.admin" --quiet
+gcloud projects add-iam-policy-binding "${PROJECT:?}" --member="serviceAccount:${CLUSTER_NAME:?}-gke-wl-sa@${PROJECT}.iam.gserviceaccount.com" --role="roles/storage.admin" --condition=None --quiet
+gcloud projects add-iam-policy-binding "${PROJECT:?}" --member="serviceAccount:${CLUSTER_NAME:?}-gke-np-sa@${PROJECT}.iam.gserviceaccount.com" --role="roles/storage.admin" --condition=None --quiet
 
 echo "Waiting for any pending cluster operations to complete..."
 OPS_DEADLINE=$((SECONDS + 1800))
 while true; do
-  OPS=$(gcloud container operations list --project="${PROJECT:?}" --filter="status=RUNNING AND targetLink ~ clusters/${CLUSTER_NAME:?}(/|$)" --format="value(name)")
+  OPS=$(gcloud container operations list --project="${PROJECT:?}" --filter="status=RUNNING AND targetLink ~ \"clusters/${CLUSTER_NAME:?}(/|$)\"" --format="value(name)")
   if [ -z "$OPS" ]; then
     break
   fi
