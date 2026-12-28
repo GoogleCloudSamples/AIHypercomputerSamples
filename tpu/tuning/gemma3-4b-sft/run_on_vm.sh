@@ -54,7 +54,6 @@ export HF_TOKEN=$YOUR_HF_TOKEN
 # [START hypercomputer_tpu_tune_gemma3_sft_tune_1_convert]
 python3 -m maxtext.checkpoint_conversion.to_maxtext \
     model_name="${MODEL_NAME?}" \
-    hf_access_token="${HF_TOKEN?}" \
     base_output_directory="${MODEL_CHECKPOINT_DIRECTORY?}" \
     scan_layers=True \
     use_multimodal=False \

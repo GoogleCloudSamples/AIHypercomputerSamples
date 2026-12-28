@@ -19,9 +19,9 @@ FIREWALL_RULE_NAME="allow-ssh-from-iap-${NAME}"
 
 # Remove all resources created by your sample.
 # [START hypercomputer_tpu_tune_gemma3_sft_cleanup]
-gcloud compute instances delete "${NAME}" \
-    --zone="${ZONE}" \
-    --project="${PROJECT}" \
+gcloud compute instances delete "${NAME:?}" \
+    --zone="${ZONE:?}" \
+    --project="${PROJECT:?}" \
     --quiet
 # [END hypercomputer_tpu_tune_gemma3_sft_cleanup]
 
