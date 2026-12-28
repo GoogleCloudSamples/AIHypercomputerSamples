@@ -100,7 +100,7 @@ python3 -m maxtext.trainers.post_train.rl.train_rl \
 
 # [START hypercomputer_tpu_tune_llama_rl_tune_4_env]
 export HF_EXPORT=/dev/shm/$MODEL_NAME/hf-trained/
-export HF_MODEL_NAME=llama3.1-8b
+export HF_MODEL_NAME=llama3.1-8b-Instruct
 export POST_TRAIN_PATH=$BASE_OUTPUT_DIRECTORY/$RUN_NAME/checkpoints/actor/$NUM_BATCHES/model_params
 # [END hypercomputer_tpu_tune_llama_rl_tune_4_env]
 
