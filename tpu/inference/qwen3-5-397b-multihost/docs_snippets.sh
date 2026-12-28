@@ -169,16 +169,29 @@ kubectl port-forward job/vllm-qwen3-30b-pd-disagg-v6e-proxy-0 10000:10000
 # [END hypercomputer_tpu_infer_qwen3_5_397b_multihost_v6e_port_forward]
 
 # [START hypercomputer_tpu_infer_qwen3_5_397b_multihost_v6e_test_inference]
-kubectl exec job/vllm-qwen3-30b-pd-disagg-v6e-proxy-0 -c vllm-tpu-proxy -- \
-  curl -fsS -X POST http://localhost:10000/v1/chat/completions \
-    -H "Content-Type: application/json" \
-    -d '{
+(
+  set -o pipefail
+  kubectl exec job/vllm-qwen3-30b-pd-disagg-v6e-proxy-0 \
+      -c vllm-tpu-proxy -- \
+    curl -fsS --max-time 180 \
+      http://localhost:10000/v1/chat/completions \
+      -H "Content-Type: application/json" \
+      -d '{
         "model": "Qwen/Qwen3-30B-A3B-FP8",
-        "messages": [
-            {"role": "user", "content": "Hello! Tell me a short joke."}
-        ],
+        "messages": [{
+          "role": "user",
+          "content": "What is the capital of France? City name only."
+        }],
         "chat_template_kwargs": {"enable_thinking": false},
-        "max_tokens": 1024,
-        "temperature": 0.7
-    }'
+        "max_completion_tokens": 1024,
+        "temperature": 0.7,
+        "top_p": 0.8,
+        "top_k": 20
+      }' | jq -es '
+        if length != 1 then error("Expected one response") else .[0] end
+        | .choices[0] as $choice
+        | if $choice.finish_reason == "stop" and
+             ($choice.message.content | type == "string" and test("\\S"))
+          then . else error(tojson) end'
+)
 # [END hypercomputer_tpu_infer_qwen3_5_397b_multihost_v6e_test_inference]

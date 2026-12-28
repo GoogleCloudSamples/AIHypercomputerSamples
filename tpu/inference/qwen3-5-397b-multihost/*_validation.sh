@@ -59,25 +59,32 @@ until curl -sf http://127.0.0.1:10000/healthcheck >/dev/null; do
 done
 
 echo "Executing test chat completion query to ${MODEL_NAME} via PD-Disaggregation proxy..."
-RESPONSE=$(curl -s http://127.0.0.1:10000/v1/chat/completions \
+RESPONSE=$(curl -fsS --max-time 180 http://127.0.0.1:10000/v1/chat/completions \
     -X POST \
     -H "Content-Type: application/json" \
     -d '{
         "model": "'"${MODEL_NAME}"'",
         "messages": [
-            {"role": "user", "content": "Hello! Tell me a short joke."}
+            {"role": "user", "content": "What is the capital of France? City name only."}
         ],
         "chat_template_kwargs": {"enable_thinking": false},
-        "max_tokens": 1024,
-        "temperature": 0.7
+        "max_completion_tokens": 1024,
+        "temperature": 0.7,
+        "top_p": 0.8,
+        "top_k": 20
     }')
 
-echo "Verifying JSON completion structure..."
-if echo "${RESPONSE}" | grep -q '"object": *"chat.completion"'; then
-  echo "Chat completion validation succeeded! Response:"
-  echo "${RESPONSE}" | jq . 2>/dev/null || echo "${RESPONSE}"
+echo "Verifying JSON completion structure, finish_reason, and non-empty content..."
+if echo "${RESPONSE}" | jq -es '
+    if length != 1 then error("Expected one response") else .[0] end
+    | .choices[0] as $choice
+    | if .object == "chat.completion" and
+         $choice.finish_reason == "stop" and
+         ($choice.message.content | type == "string" and test("\\S"))
+      then . else error(tojson) end'; then
+  echo "Chat completion validation succeeded!"
 else
-  echo "Validation Failed! Expected chat.completion JSON structure. Response was:" >&2
+  echo "Validation Failed! Expected chat.completion with finish_reason=stop and non-empty content. Response was:" >&2
   echo "${RESPONSE}" >&2
   exit 1
 fi

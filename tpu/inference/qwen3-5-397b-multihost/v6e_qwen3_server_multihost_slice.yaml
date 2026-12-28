@@ -181,12 +181,6 @@ spec:
                 value: "14400"
               - name: SKIP_MEGASCALE_PJRT_CLIENT
                 value: "true"
-              - name: USE_MOE_FUSED_EP_KERNEL
-                value: "1"
-              - name: RAGGED_GATHER_REDUCE_VERSION
-                value: "v3"
-              - name: LIBTPU_INIT_ARGS
-                value: "--xla_tpu_use_minor_sharding_for_major_trivial_input=true --xla_tpu_enable_sparse_core_collective_offload_reduce_scatter=false --xla_tpu_ars_combiner_threshold_in_bytes=0 --xla_tpu_enable_async_collective_merger=false --xla_tpu_enable_diagnostic_coordinator=false --xla_enable_async_all_gather=true --xla_tpu_enable_sparse_core_collective_offload_all_gather=true --xla_tpu_sparse_core_all_gather_offload_min_size_in_bytes=262144"
               # Raiden KV-transfer configuration (Prefill / Producer)
               - name: TPU_KV_RESHARD_TRANSPORT
                 value: "raiden"
@@ -382,14 +376,6 @@ spec:
                 value: "14400"
               - name: SKIP_MEGASCALE_PJRT_CLIENT
                 value: "true"
-              - name: USE_MOE_FUSED_EP_KERNEL
-                value: "1"
-              - name: RAGGED_GATHER_REDUCE_VERSION
-                value: "v3"
-              - name: USE_BATCHED_RPA_LONGCTX
-                value: "1"
-              - name: LIBTPU_INIT_ARGS
-                value: "--xla_tpu_use_minor_sharding_for_major_trivial_input=true --xla_tpu_enable_sparse_core_collective_offload_reduce_scatter=false --xla_tpu_ars_combiner_threshold_in_bytes=0 --xla_tpu_enable_async_collective_merger=false --xla_tpu_enable_diagnostic_coordinator=false --xla_enable_async_all_gather=true --xla_tpu_enable_sparse_core_collective_offload_all_gather=true --xla_tpu_sparse_core_all_gather_offload_min_size_in_bytes=262144"
               # Raiden KV-transfer configuration (Decode / Consumer)
               - name: TPU_KV_RESHARD_TRANSPORT
                 value: "raiden"
