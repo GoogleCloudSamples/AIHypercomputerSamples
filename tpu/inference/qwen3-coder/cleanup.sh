@@ -66,7 +66,7 @@ fi
 
 echo "Waiting for any running GKE cluster operations to finish..."
 OPS_DEADLINE=$((SECONDS + 1800))
-while gcloud container operations list --project="${PROJECT_ID:?}" --location="${REGION:?}" --filter="status=RUNNING AND targetLink~clusters/${CLUSTER_NAME:?}(/|$)" --format="value(name)" 2>/dev/null | grep -q .; do
+while gcloud container operations list --project="${PROJECT_ID:?}" --location="${REGION:?}" --filter="status=RUNNING AND targetLink ~ \"clusters/${CLUSTER_NAME:?}(/|$)\"" --format="value(name)" 2>/dev/null | grep -q .; do
   if [ "${SECONDS}" -ge "${OPS_DEADLINE}" ]; then
     echo "Error: timed out after 1800s waiting for running GKE operations." >&2
     ERR=1
@@ -121,7 +121,12 @@ gcloud container clusters delete "${CLUSTER_NAME:?}" \
 # [END hypercomputer_tpu_infer_qwen3_coder_cleanup_cluster_v6e]
 [ "$?" -eq 0 ] || ERR=1
 fi
-if gcloud container clusters describe "${CLUSTER_NAME}" --location="${REGION}" --project="${PROJECT_ID}" >/dev/null 2>&1; then
+DESCRIBE_OUT=""
+if DESCRIBE_OUT="$(gcloud container clusters describe "${CLUSTER_NAME}" --location="${REGION}" --project="${PROJECT_ID}" 2>&1)"; then
+  echo "Error: cluster ${CLUSTER_NAME} still exists after cleanup." >&2
+  ERR=1
+elif ! printf '%s' "${DESCRIBE_OUT}" | grep -qiE 'NOT_FOUND|Not found'; then
+  echo "Error: failed to verify deletion of cluster ${CLUSTER_NAME}: ${DESCRIBE_OUT}" >&2
   ERR=1
 fi
 exit "${ERR}"
