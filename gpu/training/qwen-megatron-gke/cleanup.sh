@@ -33,7 +33,7 @@ if gcloud container clusters get-credentials "${CLUSTER_NAME:?}" --region="${REG
 # [END_EXCLUDE]
 export TRAINING_BUCKET="${TRAINING_BUCKET:-$(kubectl get pv -o jsonpath='{.items[?(@.spec.storageClassName=="gcsfusecsi-training")].spec.csi.volumeHandle}' 2>/dev/null || true)}"
 export CHECKPOINT_BUCKET="${CHECKPOINT_BUCKET:-$(kubectl get pv -o jsonpath='{.items[?(@.spec.storageClassName=="gcsfusecsi-checkpointing")].spec.csi.volumeHandle}' 2>/dev/null || true)}"
-kubectl delete jobset -l kueue.x-k8s.io/queue-name=a4 --ignore-not-found
+kubectl delete jobset qwen3-30b-a3b --ignore-not-found
 kubectl delete job qwen3-data-prep --ignore-not-found
 # [START_EXCLUDE silent]
 fi
@@ -234,7 +234,7 @@ fi
 if gcloud compute networks describe "${CLUSTER_NAME}-net-0" --project="${PROJECT_ID}" >/dev/null 2>&1; then
   for attempt in 1 2 3; do
     net_rules=$(gcloud compute firewall-rules list --project="${PROJECT_ID}" \
-      --filter="network:${CLUSTER_NAME}-net-0" --format="value(name)" 2>/dev/null || true)
+      --filter="network~/${CLUSTER_NAME}-net-0\$" --format="value(name)" 2>/dev/null || true)
     if [[ -n "${net_rules}" ]]; then
       echo "${net_rules}" | xargs gcloud compute firewall-rules delete --project="${PROJECT_ID}" --quiet 2>/dev/null || true
     fi
