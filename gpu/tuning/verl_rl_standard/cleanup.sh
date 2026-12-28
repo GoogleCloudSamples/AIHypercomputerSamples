@@ -75,16 +75,16 @@ fi
 
 # Emergency fallback: Delete orphaned GKE Instance Groups if cluster delete missed any
 echo "Checking for remaining GKE Instance Groups..."
-for mig in $(gcloud compute instance-groups managed list --project=${PROJECT_ID} --filter="name ~ ${CLUSTER_NAME}" --format="value(name)" 2>/dev/null); do
-  zone=$(gcloud compute instance-groups managed list --project=${PROJECT_ID} --filter="name=${mig}" --format="value(zone.basename())" 2>/dev/null)
+for mig in $(gcloud compute instance-groups managed list --project="${PROJECT_ID:?}" --filter="name ~ ^gke-${CLUSTER_NAME:?}-" --format="value(name)" 2>/dev/null); do
+  zone=$(gcloud compute instance-groups managed list --project="${PROJECT_ID:?}" --filter="name=${mig}" --format="value(zone.basename())" 2>/dev/null)
   echo "Force deleting orphaned instance group: ${mig} in zone ${zone}"
-  gcloud compute instance-groups managed delete ${mig} --zone=${zone} --project=${PROJECT_ID} --quiet || true
+  gcloud compute instance-groups managed delete "${mig}" --zone="${zone}" --project="${PROJECT_ID:?}" --quiet || true
 done
 
 # Wait for all Instance Groups associated with the cluster/test to fully terminate (bounded to 600s)
 echo "Waiting for Managed Instance Groups to fully terminate..."
 MIG_WAIT_DEADLINE=$((SECONDS + 600))
-while [ -n "$(gcloud compute instance-groups managed list --project=${PROJECT_ID} --filter="name ~ ${CLUSTER_NAME}" --format="value(name)" 2>/dev/null)" ]; do
+while [ -n "$(gcloud compute instance-groups managed list --project="${PROJECT_ID:?}" --filter="name ~ ^gke-${CLUSTER_NAME:?}-" --format="value(name)" 2>/dev/null)" ]; do
   if [ "${SECONDS}" -ge "${MIG_WAIT_DEADLINE}" ]; then
     echo "Warning: Timed out after 600s waiting for Managed Instance Groups to terminate." >&2
     break

@@ -55,7 +55,7 @@ fi
 echo "Starting auto-restarting port-forwarding to ${SVC_NAME} on port 8265..."
 run_port_forward() {
     while true; do
-        kubectl port-forward --address 0.0.0.0 svc/"${SVC_NAME}" 8265:8265 -n "${NAMESPACE}" >/dev/null 2>&1 || true
+        kubectl port-forward --address 127.0.0.1 svc/"${SVC_NAME}" 8265:8265 -n "${NAMESPACE}" >/dev/null 2>&1 || true
         sleep 1
     done
 }
