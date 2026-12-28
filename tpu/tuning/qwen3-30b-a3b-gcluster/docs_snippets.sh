@@ -201,3 +201,8 @@ if [ "${_err}" -eq 0 ]; then
 fi
 [ "${_err}" -eq 0 ]
 # [END hypercomputer_tpu_tune_qwen3_30b_rl_cleanup_storage_v2]
+
+# [START hypercomputer_tpu_tune_qwen3_30b_rl_download_tensorboard]
+mkdir -p /tmp/tb-logs && \
+  gcloud storage cp --recursive "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/trained/${RUN_NAME:?}/tensorboard" /tmp/tb-logs
+# [END hypercomputer_tpu_tune_qwen3_30b_rl_download_tensorboard]
