@@ -33,7 +33,9 @@ export CLUSTER_TOOLKIT_VERSION="v1.110.0"
 export WORK_DIR="${HOME}/qwen3-30b-a3b-tpu"
 
 gcloud config set project "${PROJECT_ID:?}"
-gcloud auth application-default set-quota-project "${PROJECT_ID:?}"
+if [ -f "${HOME}/.config/gcloud/application_default_credentials.json" ]; then
+  gcloud auth application-default set-quota-project "${PROJECT_ID:?}"
+fi
 # [END hypercomputer_tpu_train_qwen3_30b_a3b_env]
 
 # Ensure CLUSTER_NAME is <= 20 chars so that the service account IDs that
