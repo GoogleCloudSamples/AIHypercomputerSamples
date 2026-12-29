@@ -24,10 +24,8 @@ gcloud config set project "${PROJECT:?}"
 if [ -f "${HOME}/.config/gcloud/application_default_credentials.json" ]; then
   gcloud auth application-default set-quota-project "${PROJECT:?}"
 fi
-if [ -z "${CLOUD_SHELL:-}" ]; then
-  gcloud auth configure-docker gcr.io --quiet
-  gcloud auth configure-docker "${REGION:?}-docker.pkg.dev" --quiet
-fi
+grep -Fq '"gcr.io"' "${HOME}/.docker/config.json" 2>/dev/null || gcloud auth configure-docker gcr.io --quiet
+grep -Fq "\"${REGION:?}-docker.pkg.dev\"" "${HOME}/.docker/config.json" 2>/dev/null || gcloud auth configure-docker "${REGION:?}-docker.pkg.dev" --quiet
 # [END hypercomputer_tpu_tune_qwen3_30b_rl_authenticate]
 
 # [START hypercomputer_tpu_tune_qwen3_30b_rl_auth_login]
@@ -43,10 +41,8 @@ gcloud config set project "${PROJECT:?}"
 if [ -f "${HOME}/.config/gcloud/application_default_credentials.json" ]; then
   gcloud auth application-default set-quota-project "${PROJECT:?}"
 fi
-if [ -z "${CLOUD_SHELL:-}" ]; then
-  gcloud auth configure-docker gcr.io --quiet
-  gcloud auth configure-docker "${REGION:?}-docker.pkg.dev" --quiet
-fi
+grep -Fq '"gcr.io"' "${HOME}/.docker/config.json" 2>/dev/null || gcloud auth configure-docker gcr.io --quiet
+grep -Fq "\"${REGION:?}-docker.pkg.dev\"" "${HOME}/.docker/config.json" 2>/dev/null || gcloud auth configure-docker "${REGION:?}-docker.pkg.dev" --quiet
 # [END hypercomputer_tpu_tune_qwen3_30b_rl_configure_project]
 
 # [START hypercomputer_tpu_tune_qwen3_30b_rl_copy_blueprint]
@@ -147,7 +143,7 @@ gcloud storage ls "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/max-text-format/0/"
 # [END hypercomputer_tpu_tune_qwen3_30b_rl_verify_converted_model]
 
 # [START hypercomputer_tpu_tune_qwen3_30b_rl_train_logs_v2]
-# Use the list command to check status (initially shows "Suspended" briefly while the CPU node pool scales up)
+# Use the list command to check status (stays "Suspended" for 3 to 5 minutes while the CPU node pool scales up)
 ./gcluster job list
 
 # Ensure kubectl credentials are configured
