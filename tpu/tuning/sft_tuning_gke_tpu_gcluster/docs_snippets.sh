@@ -54,10 +54,8 @@ gcloud config set project "${PROJECT:?}"
 if [ -f "${HOME}/.config/gcloud/application_default_credentials.json" ]; then
   gcloud auth application-default set-quota-project "${PROJECT:?}"
 fi
-if [ -z "${CLOUD_SHELL:-}" ]; then
-  gcloud auth configure-docker gcr.io --quiet
-  gcloud auth configure-docker "${REGION:?}-docker.pkg.dev" --quiet
-fi
+grep -Fq '"gcr.io"' "${HOME}/.docker/config.json" 2>/dev/null || gcloud auth configure-docker gcr.io --quiet
+grep -Fq "\"${REGION:?}-docker.pkg.dev\"" "${HOME}/.docker/config.json" 2>/dev/null || gcloud auth configure-docker "${REGION:?}-docker.pkg.dev" --quiet
 # [END hypercomputer_tpu_sft_gcluster_configure_auth]
 
 # [START hypercomputer_tpu_sft_gcluster_auth_login]
@@ -73,10 +71,8 @@ gcloud config set project "${PROJECT:?}"
 if [ -f "${HOME}/.config/gcloud/application_default_credentials.json" ]; then
   gcloud auth application-default set-quota-project "${PROJECT:?}"
 fi
-if [ -z "${CLOUD_SHELL:-}" ]; then
-  gcloud auth configure-docker gcr.io --quiet
-  gcloud auth configure-docker "${REGION:?}-docker.pkg.dev" --quiet
-fi
+grep -Fq '"gcr.io"' "${HOME}/.docker/config.json" 2>/dev/null || gcloud auth configure-docker gcr.io --quiet
+grep -Fq "\"${REGION:?}-docker.pkg.dev\"" "${HOME}/.docker/config.json" 2>/dev/null || gcloud auth configure-docker "${REGION:?}-docker.pkg.dev" --quiet
 # [END hypercomputer_tpu_sft_gcluster_configure_project]
 
 # [START hypercomputer_tpu_sft_gcluster_configure_defaults]
