@@ -23,7 +23,9 @@ gcloud auth application-default login
 # [END hypercomputer_gpu_infer_qwen38_2t_auth_adc]
 
 # [START hypercomputer_gpu_infer_qwen38_2t_auth_quota_project]
-gcloud auth application-default set-quota-project "${PROJECT_ID:?}"
+if [ -f "${HOME}/.config/gcloud/application_default_credentials.json" ]; then
+  gcloud auth application-default set-quota-project "${PROJECT_ID:?}"
+fi
 # [END hypercomputer_gpu_infer_qwen38_2t_auth_quota_project]
 
 # [START hypercomputer_gpu_infer_qwen38_2t_fetch_manifest]
