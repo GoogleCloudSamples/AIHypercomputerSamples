@@ -98,3 +98,14 @@ kubectl logs -f \
 gcloud storage rm -r "gs://${BUCKET_NAME:?}" "gs://${TF_STATE_BUCKET:?}"
 gcloud artifacts repositories delete "${AR_REPO:?}" --location "${REGION:?}" --project "${PROJECT_ID:?}" --quiet
 # [END hypercomputer_tpu_train_muse_glimmer_30b_delete_resources]
+
+# [START hypercomputer_tpu_train_muse_glimmer_30b_download_tensorboard]
+mkdir -p /tmp/tb-logs && \
+  gcloud storage cp --recursive "${BASE_OUTPUT_DIR:?}/${WORKLOAD_NAME:?}/tb" /tmp/tb-logs
+# [END hypercomputer_tpu_train_muse_glimmer_30b_download_tensorboard]
+
+# [START hypercomputer_tpu_train_muse_glimmer_30b_launch_tensorboard]
+python3 -m venv /tmp/tb-venv && \
+  /tmp/tb-venv/bin/pip install tensorboard && \
+  /tmp/tb-venv/bin/tensorboard --logdir /tmp/tb-logs --port 8080
+# [END hypercomputer_tpu_train_muse_glimmer_30b_launch_tensorboard]
