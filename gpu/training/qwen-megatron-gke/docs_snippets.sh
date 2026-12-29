@@ -70,3 +70,9 @@ grep -E "(run_config\.yaml|train_state\.pt)$" /tmp/checkpoint-iter25.txt /tmp/ch
 mkdir -p /tmp/tb-logs && \
   gcloud storage cp --recursive "gs://${CHECKPOINT_BUCKET:?}/${RUN_NAME:?}/tb-logs" /tmp/tb-logs
 # [END hypercomputer_gpu_train_qwen_megatron_gke_download_tensorboard]
+
+# [START hypercomputer_gpu_train_qwen_megatron_gke_launch_tensorboard]
+python3 -m venv /tmp/tb-venv && \
+  /tmp/tb-venv/bin/pip install tensorboard && \
+  /tmp/tb-venv/bin/tensorboard --logdir /tmp/tb-logs --port 8080
+# [END hypercomputer_gpu_train_qwen_megatron_gke_launch_tensorboard]
