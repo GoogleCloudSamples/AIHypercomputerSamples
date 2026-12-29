@@ -14,10 +14,13 @@
 #  See the License for the specific language governing permissions and
 #  limitations under the License.
 
-# [START hypercomputer_gpu_train_qwen_megatron_slurm_auth]
+# [START hypercomputer_gpu_train_qwen_megatron_slurm_auth_login]
 gcloud auth login
+# [END hypercomputer_gpu_train_qwen_megatron_slurm_auth_login]
+
+# [START hypercomputer_gpu_train_qwen_megatron_slurm_auth_adc]
 gcloud auth application-default login
-# [END hypercomputer_gpu_train_qwen_megatron_slurm_auth]
+# [END hypercomputer_gpu_train_qwen_megatron_slurm_auth_adc]
 
 # Optional: Read-only check for Compute Engine default service account IAM roles
 # [START hypercomputer_gpu_train_qwen_megatron_slurm_check_compute_sa_iam]
@@ -103,3 +106,21 @@ gcloud compute ssh "${LOGIN_NODE:?}" \
   --tunnel-through-iap \
   --command='tail -F ~/qwen3-30b-a3b/qwen3-30b-a3b-pretrain-$(cat ~/qwen3-30b-a3b/.jobid_resume).out'
 # [END hypercomputer_gpu_train_qwen_megatron_slurm_resume_logs_live]
+
+# Optional: Download TensorBoard event files from Managed Lustre via the login node
+# [START hypercomputer_gpu_train_qwen_megatron_slurm_download_tensorboard]
+mkdir -p /tmp/tb-logs && \
+  gcloud compute scp --recurse \
+    --zone="${ZONE:?}" \
+    --project="${PROJECT_ID:?}" \
+    --tunnel-through-iap \
+    "${LOGIN_NODE:?}:~/qwen3-30b-a3b/tb-logs" /tmp/tb-logs && \
+  ls -lh /tmp/tb-logs/tb-logs
+# [END hypercomputer_gpu_train_qwen_megatron_slurm_download_tensorboard]
+
+# Optional: Install and start TensorBoard locally in an isolated virtual environment
+# [START hypercomputer_gpu_train_qwen_megatron_slurm_launch_tensorboard]
+python3 -m venv /tmp/tb-venv && \
+  /tmp/tb-venv/bin/pip install tensorboard && \
+  /tmp/tb-venv/bin/tensorboard --logdir /tmp/tb-logs --port 8080
+# [END hypercomputer_gpu_train_qwen_megatron_slurm_launch_tensorboard]
