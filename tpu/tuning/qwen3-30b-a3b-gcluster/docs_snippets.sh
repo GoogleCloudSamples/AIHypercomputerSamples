@@ -206,3 +206,9 @@ fi
 mkdir -p /tmp/tb-logs && \
   gcloud storage cp --recursive "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/trained/${RUN_NAME:?}/tensorboard" /tmp/tb-logs
 # [END hypercomputer_tpu_tune_qwen3_30b_rl_download_tensorboard]
+
+# [START hypercomputer_tpu_tune_qwen3_30b_rl_launch_tensorboard]
+python3 -m venv /tmp/tb-venv && \
+  /tmp/tb-venv/bin/pip install tensorboard && \
+  /tmp/tb-venv/bin/tensorboard --logdir /tmp/tb-logs --port 8080
+# [END hypercomputer_tpu_tune_qwen3_30b_rl_launch_tensorboard]
