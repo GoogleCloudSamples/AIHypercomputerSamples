@@ -26,3 +26,13 @@ gcloud compute instances list --project="${PROJECT}" --filter="name=${NAME}"
 # [START hypercomputer_tpu_tune_gemma3_sft_list_tensorboard]
 ls -lh "${BASE_OUTPUT_DIRECTORY:?}/${RUN_NAME:?}/tensorboard"
 # [END hypercomputer_tpu_tune_gemma3_sft_list_tensorboard]
+
+# [START hypercomputer_tpu_tune_gemma3_sft_launch_tensorboard]
+uv venv --python 3.12 /tmp/tb-venv && \
+  uv pip install --python /tmp/tb-venv/bin/python tensorboard && \
+  /tmp/tb-venv/bin/tensorboard --logdir "${BASE_OUTPUT_DIRECTORY:?}/${RUN_NAME:?}/tensorboard" --port 8080
+# [END hypercomputer_tpu_tune_gemma3_sft_launch_tensorboard]
+
+# [START hypercomputer_tpu_tune_gemma3_sft_tensorboard_port_forward]
+gcloud compute ssh "${NAME:?}" --zone="${ZONE:?}" --project="${PROJECT:?}" -- -L 8080:localhost:8080
+# [END hypercomputer_tpu_tune_gemma3_sft_tensorboard_port_forward]
