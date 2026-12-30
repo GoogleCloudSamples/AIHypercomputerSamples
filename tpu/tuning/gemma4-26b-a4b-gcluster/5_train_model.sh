@@ -118,19 +118,31 @@ fi
 
 echo "[$(date)] ==================== Streaming Training Logs... ===================="
 # A successful ${NUM_BATCHES}-step run outputs "Post RL Training: ... mean_reward=..." with mean_reward > 0.
+check_training_pod_done() {
+  local pod_status pod_phase container_state
+  if ! pod_status=$(kubectl get pod "${POD_NAME}" -o jsonpath='{.status.phase}|{.status.containerStatuses[?(@.name=="workload-container")].state.terminated.reason}' 2>&1); then
+    if [[ "${pod_status}" == *"NotFound"* ]]; then
+      echo "ERROR: Training pod ${POD_NAME} was deleted or not found (${pod_status})." >&2
+      exit 1
+    fi
+    return 1
+  fi
+  pod_phase="${pod_status%%|*}"
+  container_state="${pod_status#*|}"
+  [ -n "${container_state}" ] || [ "${pod_phase}" = "Failed" ] || [ "${pod_phase}" = "Succeeded" ]
+}
+
 LOG_DEADLINE=$((SECONDS + 14400))
 while true; do
   if [ "${SECONDS}" -ge "${LOG_DEADLINE}" ]; then
     echo "ERROR: Timed out after 14400s waiting for training pod ${POD_NAME} to finish." >&2
     exit 1
   fi
-  CONTAINER_STATE=$(kubectl get pod "${POD_NAME}" -o jsonpath='{.status.containerStatuses[?(@.name=="workload-container")].state.terminated.reason}' 2>/dev/null || echo "")
-  if [ -n "${CONTAINER_STATE}" ]; then
+  if check_training_pod_done; then
     break
   fi
   kubectl logs -f "${POD_NAME}" -c workload-container --tail=100 2>/dev/null || true
-  CONTAINER_STATE=$(kubectl get pod "${POD_NAME}" -o jsonpath='{.status.containerStatuses[?(@.name=="workload-container")].state.terminated.reason}' 2>/dev/null || echo "")
-  if [ -n "${CONTAINER_STATE}" ]; then
+  if check_training_pod_done; then
     break
   fi
   sleep 10
