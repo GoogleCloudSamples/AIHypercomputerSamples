@@ -19,23 +19,75 @@ set -euo pipefail
 echo "[$(date)] ==================== Installing Prerequisites ===================="
 
 # [START hypercomputer_tpu_tune_gemma4_26b_rl_install_dependencies_v2]
-case "$(uname -s)-$(uname -m)" in
-  Linux-x86_64)              BUNDLE="gcluster_bundle_linux_amd64.tgz" ;;
-  Linux-aarch64|Linux-arm64) BUNDLE="gcluster_bundle_linux_arm64.tgz" ;;
-  Darwin-x86_64)             BUNDLE="gcluster_bundle_mac_amd64.tgz" ;;
-  Darwin-arm64)              BUNDLE="gcluster_bundle_mac_arm64.tgz" ;;
-  *) BUNDLE=""; echo "Unsupported platform: $(uname -s)-$(uname -m)" >&2 ;;
-esac
-mkdir -p cluster-toolkit
-curl -fsSL --retry 5 "https://github.com/GoogleCloudPlatform/cluster-toolkit/releases/download/${CLUSTER_TOOLKIT_VERSION:?}/${BUNDLE:?}" \
-  | tar -xz -C cluster-toolkit
-cd cluster-toolkit
-./gcluster --version
-curl -fsSL --retry 3 -H "Authorization: Bearer ${HF_TOKEN:?}" "https://huggingface.co/api/whoami-v2" >/dev/null
-if [ "${USE_FLEX_START:-false}" != "true" ] && [ "${USE_SPOT:-false}" != "true" ] && \
-   [ -n "${RESERVATION:-}" ] && [[ "${RESERVATION}" != YOUR_* && "${RESERVATION}" != "none" && "${RESERVATION}" != */* ]]; then
-  gcloud compute reservations describe "${RESERVATION}" --zone="${ZONE:?}" --project="${PROJECT:?}" >/dev/null
-fi
+install_cluster_toolkit_prereqs() {
+  curl -fsSL --retry 3 -H "Authorization: Bearer ${HF_TOKEN:?}" "https://huggingface.co/api/whoami-v2" >/dev/null || return 1
+  if [ "${USE_FLEX_START:-false}" != "true" ] && [ "${USE_SPOT:-false}" != "true" ]; then
+    case "${RESERVATION:-}" in
+      ""|YOUR_*|none|*/*) ;;
+      *)
+        gcloud compute reservations describe "${RESERVATION}" --zone="${ZONE:?}" --project="${PROJECT:?}" >/dev/null || return 1
+        ;;
+    esac
+  fi
+
+  case "$(uname -s)-$(uname -m)" in
+    Linux-x86_64)              BUNDLE="gcluster_bundle_linux_amd64.tgz" ;;
+    Linux-aarch64|Linux-arm64) BUNDLE="gcluster_bundle_linux_arm64.tgz" ;;
+    Darwin-x86_64)             BUNDLE="gcluster_bundle_mac_amd64.tgz" ;;
+    Darwin-arm64)              BUNDLE="gcluster_bundle_mac_arm64.tgz" ;;
+    *) echo "Unsupported platform: $(uname -s)-$(uname -m)" >&2; return 1 ;;
+  esac
+
+  _expected_bp="examples/gke-tpu-v6e/gke-tpu-v6e-advanced.yaml"
+  _ver_num="${CLUSTER_TOOLKIT_VERSION:?}"
+  _ver_num="${_ver_num#v}"
+  if [ "$(basename "$PWD")" = "cluster-toolkit" ]; then
+    if [ -d .git ]; then
+      echo "Error: current directory is a git checkout named cluster-toolkit; change to a clean working directory." >&2
+      return 1
+    fi
+    _ctk_dir="."
+  else
+    _ctk_dir="cluster-toolkit"
+    mkdir -p "${_ctk_dir}" || return 1
+  fi
+
+  _needs_download=1
+  if [ -x "${_ctk_dir}/gcluster" ] && [ -f "${_ctk_dir}/${_expected_bp}" ] && \
+     [ -d "${_ctk_dir}/examples" ] && [ -d "${_ctk_dir}/community" ]; then
+    _installed_ver="$("${_ctk_dir}/gcluster" --version 2>/dev/null || true)"
+    _marker_ver="$(cat "${_ctk_dir}/.ctk_version" 2>/dev/null || true)"
+    case "${_installed_ver}" in
+      *"${_ver_num}"*) _needs_download=0 ;;
+      *) [ "${_marker_ver}" = "${CLUSTER_TOOLKIT_VERSION}" ] && _needs_download=0 ;;
+    esac
+  fi
+
+  if [ "${_needs_download}" -eq 1 ]; then
+    _tmp_tgz="$(mktemp "${_ctk_dir}/.gcluster_bundle.XXXXXX")" || return 1
+    if ! curl -fsSL --retry 5 --retry-delay 5 --retry-all-errors -o "${_tmp_tgz}" \
+        "https://github.com/GoogleCloudPlatform/cluster-toolkit/releases/download/${CLUSTER_TOOLKIT_VERSION}/${BUNDLE}"; then
+      rm -f "${_tmp_tgz}"
+      return 1
+    fi
+    if ! tar -xzf "${_tmp_tgz}" -C "${_ctk_dir}"; then
+      rm -f "${_tmp_tgz}"
+      return 1
+    fi
+    rm -f "${_tmp_tgz}"
+    printf '%s\n' "${CLUSTER_TOOLKIT_VERSION}" > "${_ctk_dir}/.ctk_version" || return 1
+  fi
+
+  if [ "${_ctk_dir}" != "." ]; then
+    cd "${_ctk_dir}" || return 1
+  fi
+  if [ ! -f "${_expected_bp}" ] || [ ! -d examples ] || [ ! -d community ]; then
+    echo "Error: Cluster Toolkit bundle in $PWD is missing expected blueprint or directories." >&2
+    return 1
+  fi
+  ./gcluster --version || return 1
+}
+install_cluster_toolkit_prereqs
 # [END hypercomputer_tpu_tune_gemma4_26b_rl_install_dependencies_v2]
 cp -r gcluster examples community ..
 echo "[$(date)] ==================== Prerequisites Installed ===================="
