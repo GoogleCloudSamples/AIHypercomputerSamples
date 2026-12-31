@@ -53,8 +53,8 @@ gcloud storage buckets add-iam-policy-binding "gs://${MODEL_BUCKET}" \
 # [END hypercomputer_gpu_infer_deepseek_r1_model_bucket_iam]
 fi
 
-# [START hypercomputer_gpu_infer_deepseek_r1_model_bucket_iam_v2]
 # Helper function to retry IAM policy bindings to avoid HTTP 412 Precondition Failed errors
+# [START hypercomputer_gpu_infer_deepseek_r1_model_bucket_iam_v2]
 add_iam_binding_with_retry() {
   _member="$1"
   _role="$2"
@@ -87,7 +87,9 @@ grant_model_bucket_iam() {
 
   add_iam_binding_with_retry "serviceAccount:${CLUSTER_NAME:?}-gke-np-sa@${PROJECT_ID}.iam.gserviceaccount.com" "roles/storage.objectAdmin" || return 1
 
+  # [START_EXCLUDE silent]
   # legacyBucketReader is required to load the model with --load-format runai_streamer
+  # [END_EXCLUDE]
   add_iam_binding_with_retry "serviceAccount:${CLUSTER_NAME:?}-gke-np-sa@${PROJECT_ID}.iam.gserviceaccount.com" "roles/storage.legacyBucketReader" || return 1
 }
 
