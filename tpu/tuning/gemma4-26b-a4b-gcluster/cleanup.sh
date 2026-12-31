@@ -25,10 +25,21 @@ if [ -z "${PROJECT:-}" ] || [ -z "${REGION:-}" ] || [ -z "${ZONE:-}" ] || [ -z "
   echo "Error: PROJECT, REGION, ZONE, and CLUSTER_NAME must be set." >&2
   exit 1
 fi
-if ! printf '%s\n' "${CLUSTER_NAME}" | LC_ALL=C grep -Eq '^[a-z0-9]([a-z0-9-]*[a-z0-9])?$'; then
+if [ "$(printf '%s%s%s' "${PROJECT}" "${REGION}" "${ZONE}" | LC_ALL=C tr -cd '\n\r' | wc -c)" -ne 0 ]; then
+  echo "Error: PROJECT, REGION, and ZONE must not contain newlines; refusing to run cleanup." >&2
+  exit 1
+fi
+if [ "${#CLUSTER_NAME}" -gt 40 ] \
+  || [ "$(printf '%s' "${CLUSTER_NAME}" | LC_ALL=C tr -d 'a-z0-9-' | wc -c)" -ne 0 ]; then
   echo "Error: invalid CLUSTER_NAME '${CLUSTER_NAME}'; refusing to run cleanup." >&2
   exit 1
 fi
+case "${CLUSTER_NAME}" in
+  [0-9]*|-*|*-)
+    echo "Error: invalid CLUSTER_NAME '${CLUSTER_NAME}'; refusing to run cleanup." >&2
+    exit 1
+    ;;
+esac
 
 echo "[$(date)] ==================== Discovering Cluster Metadata ===================="
 # Discover the unique cluster hash to safely target cluster-specific ANP resources

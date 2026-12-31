@@ -55,17 +55,13 @@ install_cluster_toolkit_prereqs() {
     mkdir -p "${_ctk_dir}" || return 1
   fi
 
+  _ver_pat="^(gcluster version|Commit info:) v?${_ver_re}(\$|[[:space:]]|-[0-9]+-g[0-9a-f]+(\$|[[:space:]]))"
   _needs_download=1
   if [ -x "${_ctk_dir}/gcluster" ] && [ -f "${_ctk_dir}/${_expected_bp}" ] && \
      [ -d "${_ctk_dir}/examples" ] && [ -d "${_ctk_dir}/community" ]; then
     if _installed_ver="$("${_ctk_dir}/gcluster" --version 2>/dev/null)"; then
-      if printf '%s\n' "${_installed_ver}" | LC_ALL=C grep -Eq "(^|[^0-9.])v?${_ver_re}([^0-9.-]|$)"; then
+      if printf '%s\n' "${_installed_ver}" | LC_ALL=C grep -Eq "${_ver_pat}"; then
         _needs_download=0
-      elif printf '%s\n' "${_installed_ver}" | LC_ALL=C grep -Fq "(official binary distribution)"; then
-        _marker_ver="$(cat "${_ctk_dir}/.ctk_version" 2>/dev/null || true)"
-        if [ "${_marker_ver}" = "${CLUSTER_TOOLKIT_VERSION}" ]; then
-          _needs_download=0
-        fi
       fi
     fi
   fi
@@ -93,13 +89,9 @@ install_cluster_toolkit_prereqs() {
   fi
   _final_ver="$(./gcluster --version)" || return 1
   printf '%s\n' "${_final_ver}"
-  if ! printf '%s\n' "${_final_ver}" | LC_ALL=C grep -Eq "(^|[^0-9.])v?${_ver_re}([^0-9.-]|$)" && \
-     ! printf '%s\n' "${_final_ver}" | LC_ALL=C grep -Fq "(official binary distribution)"; then
+  if ! printf '%s\n' "${_final_ver}" | LC_ALL=C grep -Eq "${_ver_pat}"; then
     echo "Error: expected Cluster Toolkit ${CLUSTER_TOOLKIT_VERSION}, got: ${_final_ver}" >&2
     return 1
-  fi
-  if [ "${_needs_download}" -eq 1 ]; then
-    printf '%s\n' "${CLUSTER_TOOLKIT_VERSION}" > .ctk_version || return 1
   fi
 }
 install_cluster_toolkit_prereqs
