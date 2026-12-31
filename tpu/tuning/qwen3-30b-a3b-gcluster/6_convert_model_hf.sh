@@ -17,8 +17,13 @@
 set -euo pipefail
 
 # Ensure JobSet and Kueue controllers are ready before workload submission
-kubectl wait --for=condition=Available --timeout=300s deployment/jobset-controller-manager -n jobset-system
-kubectl wait --for=condition=Available --timeout=300s deployment/kueue-controller-manager -n kueue-system
+kubectl wait --for=condition=Established --timeout=300s crd/jobsets.jobset.x-k8s.io
+if kubectl -n jobset-system get deployment jobset-controller-manager >/dev/null 2>&1; then
+  kubectl wait --for=condition=Available --timeout=300s deployment/jobset-controller-manager -n jobset-system
+fi
+if kubectl -n kueue-system get deployment kueue-controller-manager >/dev/null 2>&1; then
+  kubectl wait --for=condition=Available --timeout=300s deployment/kueue-controller-manager -n kueue-system
+fi
 
 [ -f .run_name ] && export RUN_NAME="$(cat .run_name)"
 echo "[$(date)] ==================== Submitting Hugging Face Conversion Workload (RUN_NAME=${RUN_NAME:-})... ===================="
