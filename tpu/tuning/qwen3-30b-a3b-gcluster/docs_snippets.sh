@@ -179,39 +179,64 @@ gcloud storage ls -r -l --readable-sizes "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/h
 # [START hypercomputer_tpu_tune_qwen3_30b_rl_cleanup_storage_v2]
 _cleanup_qwen_resources() {
   _err=0
-  case "${CLUSTER_NAME:?}" in
-    ""|*[!a-z0-9-]*|-*|*-)
-      echo "Error: CLUSTER_NAME '${CLUSTER_NAME}' must use lowercase letters, digits, and hyphens only." >&2
-      return 1
-      ;;
-  esac
-  if ! ./gcluster destroy "${CLUSTER_NAME}" --robust --auto-approve; then
-    echo "Error: gcluster destroy failed; keeping local Terraform state (./${CLUSTER_NAME}), buckets, and service accounts." >&2
-    echo "Inspect the error above (for example, empty any non-empty bucket owned by this deployment), then rerun this step." >&2
+  if [ -z "${PROJECT:-}" ] || [ -z "${GCS_BUCKET:-}" ] || [ -z "${CLUSTER_NAME:-}" ]; then
+    echo "Error: PROJECT, GCS_BUCKET, and CLUSTER_NAME must all be set before cleanup." >&2
     return 1
   fi
-  if _all_buckets="$(gcloud storage buckets list --project="${PROJECT:?}" --format="value(name)")"; then
-    if printf '%s\n' "${_all_buckets}" | grep -Fxq "${GCS_BUCKET:?}"; then
+  case "${PROJECT}" in YOUR_*) echo "Error: replace placeholder PROJECT before cleanup." >&2; return 1 ;; esac
+  case "${GCS_BUCKET}" in YOUR_*) echo "Error: replace placeholder GCS_BUCKET before cleanup." >&2; return 1 ;; esac
+  if ! printf '%s\n' "${CLUSTER_NAME}" | LC_ALL=C grep -Eq '^[a-z0-9]([a-z0-9-]*[a-z0-9])?$'; then
+    echo "Error: CLUSTER_NAME '${CLUSTER_NAME}' must use lowercase letters, digits, and hyphens only." >&2
+    return 1
+  fi
+  if ! ./gcluster destroy "${CLUSTER_NAME}" --robust --auto-approve; then
+    echo "Error: gcluster destroy failed; skipping further deletion and keeping ./${CLUSTER_NAME}." >&2
+    echo "Check which resources remain, empty any blocking bucket owned by this deployment, then rerun this step." >&2
+    return 1
+  fi
+  if _all_buckets="$(gcloud storage buckets list --project="${PROJECT}" --format="value(name)")"; then
+    _b_rc=0
+    grep -Fxq -- "${GCS_BUCKET}" <<EOF || _b_rc=$?
+${_all_buckets}
+EOF
+    if [ "${_b_rc}" -eq 0 ]; then
       gcloud storage rm -r "gs://${GCS_BUCKET}" || _err=1
+    elif [ "${_b_rc}" -eq 1 ]; then
+      echo "Note: gs://${GCS_BUCKET} was not found in project ${PROJECT} (already deleted or different project)." >&2
+    else
+      _err=1
     fi
-    _ctk_buckets="$(printf '%s\n' "${_all_buckets}" | grep -E "^(training-data|checkpoint-data)-${CLUSTER_NAME}-[0-9a-f]{8}$" || true)"
-    if [ -n "${_ctk_buckets}" ]; then
+    _ctk_rc=0
+    _ctk_buckets="$(LC_ALL=C grep -E "^(training-data|checkpoint-data)-${CLUSTER_NAME}-[0-9a-f]{8}$" <<EOF
+${_all_buckets}
+EOF
+)" || _ctk_rc=$?
+    if [ "${_ctk_rc}" -eq 0 ] && [ -n "${_ctk_buckets}" ]; then
       while IFS= read -r _b; do
-        [ -n "${_b}" ] || continue
-        [ "${_b}" = "${GCS_BUCKET}" ] && continue
+        if [ -z "${_b}" ] || [ "${_b}" = "${GCS_BUCKET}" ]; then
+          continue
+        fi
         gcloud storage rm -r "gs://${_b}" || _err=1
       done <<EOF
 ${_ctk_buckets}
 EOF
+    elif [ "${_ctk_rc}" -gt 1 ]; then
+      _err=1
     fi
   else
     _err=1
   fi
   for _sa in "${CLUSTER_NAME}-gke-wl-sa" "${CLUSTER_NAME}-gke-np-sa"; do
-    _sa_email="${_sa}@${PROJECT:?}.iam.gserviceaccount.com"
-    if _sa_out="$(gcloud iam service-accounts list --project="${PROJECT:?}" --filter="email=${_sa_email}" --format="value(email)")"; then
-      if printf '%s\n' "${_sa_out}" | grep -Fxq "${_sa_email}"; then
-        gcloud iam service-accounts delete "${_sa_email}" --project="${PROJECT:?}" --quiet || _err=1
+    _sa_email="${_sa}@${PROJECT}.iam.gserviceaccount.com"
+    if _sa_out="$(gcloud iam service-accounts list --project="${PROJECT}" --filter="email=${_sa_email}" --format="value(email)")"; then
+      _sa_rc=0
+      grep -Fxq -- "${_sa_email}" <<EOF || _sa_rc=$?
+${_sa_out}
+EOF
+      if [ "${_sa_rc}" -eq 0 ]; then
+        gcloud iam service-accounts delete "${_sa_email}" --project="${PROJECT}" --quiet || _err=1
+      elif [ "${_sa_rc}" -gt 1 ]; then
+        _err=1
       fi
     else
       _err=1
