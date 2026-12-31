@@ -177,33 +177,56 @@ gcloud storage ls -r -l --readable-sizes "gs://${GCS_BUCKET:?}/${MODEL_NAME:?}/h
 # [END hypercomputer_tpu_tune_qwen3_30b_rl_verify_hf_weights]
 
 # [START hypercomputer_tpu_tune_qwen3_30b_rl_cleanup_storage_v2]
-_err=0
-./gcluster destroy "${CLUSTER_NAME:?}" --robust --auto-approve || _err=1
-if _all_buckets="$(gcloud storage buckets list --project="${PROJECT:?}" --format="value(name)")"; then
-  _buckets="$(printf '%s\n' "${_all_buckets}" | grep -E "^(training-data|checkpoint-data)-${CLUSTER_NAME}-|^${GCS_BUCKET:?}$" || true)"
-  if [ -n "${_buckets}" ]; then
-    while IFS= read -r _b; do [ -n "${_b}" ] || continue; gcloud storage rm -r "gs://${_b}" || _err=1; done <<EOF
-${_buckets}
-EOF
+_cleanup_qwen_resources() {
+  _err=0
+  case "${CLUSTER_NAME:?}" in
+    ""|*[!a-z0-9-]*|-*|*-)
+      echo "Error: CLUSTER_NAME '${CLUSTER_NAME}' must use lowercase letters, digits, and hyphens only." >&2
+      return 1
+      ;;
+  esac
+  if ! ./gcluster destroy "${CLUSTER_NAME}" --robust --auto-approve; then
+    echo "Error: gcluster destroy failed; keeping local Terraform state (./${CLUSTER_NAME}), buckets, and service accounts." >&2
+    echo "Inspect the error above (for example, empty any non-empty bucket owned by this deployment), then rerun this step." >&2
+    return 1
   fi
-else
-  _err=1
-fi
-for _sa in "${CLUSTER_NAME}-gke-wl-sa" "${CLUSTER_NAME}-gke-np-sa"; do
-  _sa_email="${_sa}@${PROJECT:?}.iam.gserviceaccount.com"
-  if _sa_out="$(gcloud iam service-accounts list --project="${PROJECT:?}" --filter="email=${_sa_email}" --format="value(email)")"; then
-    if printf '%s\n' "${_sa_out}" | grep -Fxq "${_sa_email}"; then
-      gcloud iam service-accounts delete "${_sa_email}" --project="${PROJECT:?}" --quiet || _err=1
+  if _all_buckets="$(gcloud storage buckets list --project="${PROJECT:?}" --format="value(name)")"; then
+    if printf '%s\n' "${_all_buckets}" | grep -Fxq "${GCS_BUCKET:?}"; then
+      gcloud storage rm -r "gs://${GCS_BUCKET}" || _err=1
+    fi
+    _ctk_buckets="$(printf '%s\n' "${_all_buckets}" | grep -E "^(training-data|checkpoint-data)-${CLUSTER_NAME}-[0-9a-f]{8}$" || true)"
+    if [ -n "${_ctk_buckets}" ]; then
+      while IFS= read -r _b; do
+        [ -n "${_b}" ] || continue
+        [ "${_b}" = "${GCS_BUCKET}" ] && continue
+        gcloud storage rm -r "gs://${_b}" || _err=1
+      done <<EOF
+${_ctk_buckets}
+EOF
     fi
   else
     _err=1
   fi
-done
-if [ "${_err}" -eq 0 ]; then
-  rm -rf .ghpc "${CLUSTER_NAME}" gke-tpu-v6e-advanced.yaml gke-templates
-  echo "Cleanup complete."
-fi
-[ "${_err}" -eq 0 ]
+  for _sa in "${CLUSTER_NAME}-gke-wl-sa" "${CLUSTER_NAME}-gke-np-sa"; do
+    _sa_email="${_sa}@${PROJECT:?}.iam.gserviceaccount.com"
+    if _sa_out="$(gcloud iam service-accounts list --project="${PROJECT:?}" --filter="email=${_sa_email}" --format="value(email)")"; then
+      if printf '%s\n' "${_sa_out}" | grep -Fxq "${_sa_email}"; then
+        gcloud iam service-accounts delete "${_sa_email}" --project="${PROJECT:?}" --quiet || _err=1
+      fi
+    else
+      _err=1
+    fi
+  done
+  if [ "${_err}" -eq 0 ]; then
+    if rm -rf "${CLUSTER_NAME}" gke-tpu-v6e-advanced.yaml gke-templates; then
+      echo "Cleanup complete."
+    else
+      _err=1
+    fi
+  fi
+  return "${_err}"
+}
+_cleanup_qwen_resources
 # [END hypercomputer_tpu_tune_qwen3_30b_rl_cleanup_storage_v2]
 
 # [START hypercomputer_tpu_tune_qwen3_30b_rl_download_tensorboard]

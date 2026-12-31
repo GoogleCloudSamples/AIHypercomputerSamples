@@ -124,21 +124,36 @@ for sa in "${CLUSTER_NAME}-gke-wl-sa" "${CLUSTER_NAME}-gke-np-sa"; do
 done
 
 echo "[$(date)] ==================== Deleting storage and artifacts... ===================="
-BUCKET_REGEX="^(training-data|checkpoint-data)-${CLUSTER_NAME}-"
-case "${GCS_BUCKET:-}" in ""|YOUR_*) ;; *) BUCKET_REGEX="${BUCKET_REGEX}|^${GCS_BUCKET}$" ;; esac
-if all_buckets="$(gcloud storage buckets list --project="${PROJECT}" --format="value(name)")"; then
-  buckets="$(printf '%s\n' "${all_buckets}" | grep -E "${BUCKET_REGEX}" || true)"
-  if [ -n "${buckets}" ]; then
-    while IFS= read -r bucket; do
-      [ -n "${bucket}" ] || continue
-      gcloud storage rm -r "gs://${bucket}" || ERR=1
-    done <<EOF
+case "${CLUSTER_NAME:?}" in
+  ""|*[!a-z0-9-]*|-*|*-)
+    echo "Error: invalid CLUSTER_NAME '${CLUSTER_NAME}'; skipping bucket deletion." >&2
+    ERR=1
+    ;;
+  *)
+    if all_buckets="$(gcloud storage buckets list --project="${PROJECT}" --format="value(name)")"; then
+      case "${GCS_BUCKET:-}" in
+        ""|YOUR_*) ;;
+        *)
+          if printf '%s\n' "${all_buckets}" | grep -Fxq "${GCS_BUCKET}"; then
+            gcloud storage rm -r "gs://${GCS_BUCKET}" || ERR=1
+          fi
+          ;;
+      esac
+      buckets="$(printf '%s\n' "${all_buckets}" | grep -E "^(training-data|checkpoint-data)-${CLUSTER_NAME}-[0-9a-f]{8}$" || true)"
+      if [ -n "${buckets}" ]; then
+        while IFS= read -r bucket; do
+          [ -n "${bucket}" ] || continue
+          [ "${bucket}" = "${GCS_BUCKET:-}" ] && continue
+          gcloud storage rm -r "gs://${bucket}" || ERR=1
+        done <<EOF
 ${buckets}
 EOF
-  fi
-else
-  ERR=1
-fi
+      fi
+    else
+      ERR=1
+    fi
+    ;;
+esac
 
 CLUSTER_REMAINS=0
 for loc in "${ZONE}" "${REGION}"; do
