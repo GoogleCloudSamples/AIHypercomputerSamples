@@ -97,9 +97,23 @@ if nm not in pw:
 pw_p.write_text(pw)
 PY
 
-# Configure IAM for the service accounts created by cluster-toolkit
-gcloud projects add-iam-policy-binding "${PROJECT:?}" --member="serviceAccount:${CLUSTER_NAME:?}-gke-wl-sa@${PROJECT}.iam.gserviceaccount.com" --role="roles/storage.admin" --condition=None --quiet
-gcloud projects add-iam-policy-binding "${PROJECT:?}" --member="serviceAccount:${CLUSTER_NAME:?}-gke-np-sa@${PROJECT}.iam.gserviceaccount.com" --role="roles/storage.admin" --condition=None --quiet
+# Configure IAM for the service accounts created by cluster-toolkit (retry on concurrent setIamPolicy ETag conflict)
+for _sa in "${CLUSTER_NAME:?}-gke-wl-sa" "${CLUSTER_NAME:?}-gke-np-sa"; do
+  _iam_ok=0
+  for _attempt in 1 2 3 4 5; do
+    if gcloud projects add-iam-policy-binding "${PROJECT:?}" \
+      --member="serviceAccount:${_sa}@${PROJECT}.iam.gserviceaccount.com" \
+      --role="roles/storage.admin" --condition=None --quiet; then
+      _iam_ok=1
+      break
+    fi
+    sleep $((_attempt * 5))
+  done
+  if [ "${_iam_ok}" -ne 1 ]; then
+    echo "ERROR: failed to grant roles/storage.admin to ${_sa}@${PROJECT}.iam.gserviceaccount.com" >&2
+    exit 1
+  fi
+done
 
 echo "Waiting for any pending cluster operations to complete..."
 OPS_DEADLINE=$((SECONDS + 1800))
@@ -116,8 +130,13 @@ while true; do
   sleep 15
 done
 
-echo "Waiting for JobSet and Kueue controllers to be ready..."
-kubectl -n jobset-system rollout status deployment/jobset-controller-manager --timeout=300s
-kubectl -n kueue-system rollout status deployment/kueue-controller-manager --timeout=300s
+echo "Waiting for JobSet CRD and Kueue controller to be ready..."
+kubectl wait --for=condition=Established crd/jobsets.jobset.x-k8s.io --timeout=300s
+if kubectl -n jobset-system get deployment jobset-controller-manager >/dev/null 2>&1; then
+  kubectl -n jobset-system rollout status deployment/jobset-controller-manager --timeout=300s
+fi
+if kubectl -n kueue-system get deployment kueue-controller-manager >/dev/null 2>&1; then
+  kubectl -n kueue-system rollout status deployment/kueue-controller-manager --timeout=300s
+fi
 
 echo "[$(date)] ==================== Cluster deployment completed. ===================="
