@@ -16,19 +16,22 @@
 
 set -euo pipefail
 
-echo "[$(date)] ==================== Submitting Model Conversion Workload... ===================="
+[ -f .run_name ] && export RUN_NAME="$(cat .run_name)"
+echo "[$(date)] ==================== Submitting Model Conversion Workload (RUN_NAME=${RUN_NAME:-})... ===================="
 # [START hypercomputer_tpu_sft_gcluster_convert_model_hf]
+kubectl delete jobset mt-to-hf --ignore-not-found
 ./gcluster job submit --name mt-to-hf \
     --compute-type "${TPU_TYPE:?}" \
     --num-slices 1 \
     --image "${CLOUD_IMAGE_NAME:?}" \
+    --gke-custom-templates-path "./gke-templates" \
     --await-job-completion \
+    --timeout "2h" \
     --command "[ \"\$JOB_COMPLETION_INDEX\" != \"0\" ] || \
       python3 -m maxtext.checkpoint_conversion.to_huggingface \
         model_name=${MODEL_NAME:?} \
-        hf_access_token=${HF_TOKEN:?} \
-        load_parameters_path=gs://${GCS_BUCKET:?}/${MODEL_NAME}/trained/sft/checkpoints/${STEPS:?}/model_params/ \
-        base_output_directory=gs://${GCS_BUCKET}/${MODEL_NAME}/hf-trained/ \
+        load_parameters_path=gs://${GCS_BUCKET:?}/${MODEL_NAME}/trained/${RUN_NAME:?}/checkpoints/${STEPS:?}/model_params/ \
+        base_output_directory=gs://${GCS_BUCKET}/${MODEL_NAME}/hf-trained/${RUN_NAME:?}/ \
         skip_jax_distributed_system=true \
         hardware=cpu \
         scan_layers=True \
