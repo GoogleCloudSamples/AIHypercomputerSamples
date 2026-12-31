@@ -186,19 +186,22 @@ _cleanup_qwen_resources() {
   case "${PROJECT}" in YOUR_*) echo "Error: replace placeholder PROJECT before cleanup." >&2; return 1 ;; esac
   case "${GCS_BUCKET}" in YOUR_*) echo "Error: replace placeholder GCS_BUCKET before cleanup." >&2; return 1 ;; esac
   case "${CLUSTER_NAME}" in YOUR_*) echo "Error: replace placeholder CLUSTER_NAME before cleanup." >&2; return 1 ;; esac
-  if [ "${#PROJECT}" -lt 6 ] || [ "${#PROJECT}" -gt 30 ] \
+  _proj_len="$(printf '%s' "${PROJECT}" | wc -c)"
+  if [ "${_proj_len}" -lt 6 ] || [ "${_proj_len}" -gt 30 ] \
     || [ "$(printf '%s' "${PROJECT}" | LC_ALL=C tr -d 'a-z0-9-' | wc -c)" -ne 0 ]; then
     echo "Error: PROJECT '${PROJECT}' must be a valid project ID (6 to 30 lowercase letters, digits, or hyphens)." >&2
     return 1
   fi
   case "${PROJECT}" in [0-9]*|-*|*-) echo "Error: PROJECT '${PROJECT}' must start with a lowercase letter and end with a lowercase letter or digit." >&2; return 1 ;; esac
-  if [ "${#GCS_BUCKET}" -lt 3 ] || [ "${#GCS_BUCKET}" -gt 63 ] \
+  _bkt_len="$(printf '%s' "${GCS_BUCKET}" | wc -c)"
+  if [ "${_bkt_len}" -lt 3 ] || [ "${_bkt_len}" -gt 63 ] \
     || [ "$(printf '%s' "${GCS_BUCKET}" | LC_ALL=C tr -d 'a-z0-9._-' | wc -c)" -ne 0 ]; then
     echo "Error: GCS_BUCKET '${GCS_BUCKET}' must be a bare bucket name (3 to 63 lowercase letters, digits, hyphens, underscores, or dots; omit gs://)." >&2
     return 1
   fi
   case "${GCS_BUCKET}" in -*|*-|.*|*.|_*|*_) echo "Error: GCS_BUCKET '${GCS_BUCKET}' must start and end with a lowercase letter or digit." >&2; return 1 ;; esac
-  if [ "${#CLUSTER_NAME}" -gt 40 ] \
+  _clu_len="$(printf '%s' "${CLUSTER_NAME}" | wc -c)"
+  if [ "${_clu_len}" -gt 40 ] \
     || [ "$(printf '%s' "${CLUSTER_NAME}" | LC_ALL=C tr -d 'a-z0-9-' | wc -c)" -ne 0 ]; then
     echo "Error: CLUSTER_NAME '${CLUSTER_NAME}' must be 1 to 40 lowercase letters, digits, or hyphens." >&2
     return 1
