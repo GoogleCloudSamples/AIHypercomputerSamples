@@ -18,17 +18,19 @@ set -euo pipefail
 
 echo "[$(date)] ==================== Submitting Model Conversion Workload... ===================="
 # [START hypercomputer_tpu_tune_gemma4_26b_rl_convert_model]
+kubectl delete jobset gemma4-hf-to-mt --ignore-not-found
 ./gcluster job submit \
   --name="gemma4-hf-to-mt" \
   --num-slices=1 \
   --image="${CLOUD_IMAGE_NAME:?}" \
   --compute-type="${COMPUTE_TYPE:?}" \
   --topology="${TOPOLOGY:?}" \
+  --gke-custom-templates-path="./gke-templates" \
   --await-job-completion \
+  --timeout="2h" \
   --command="[ \"\$JOB_COMPLETION_INDEX\" != \"0\" ] || \
     python3 -m maxtext.checkpoint_conversion.to_maxtext \
     model_name=${MODEL_NAME:?} \
-    hf_access_token=${HF_TOKEN:?} \
     --hf_model_path='google/gemma-4-26b-a4b-it' \
     base_output_directory=gs://${GCS_BUCKET:?}/${MODEL_NAME}/max-text-format/ \
     scan_layers=False \
