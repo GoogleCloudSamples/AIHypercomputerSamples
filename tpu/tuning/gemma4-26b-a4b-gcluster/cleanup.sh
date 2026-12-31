@@ -15,8 +15,20 @@
 # limitations under the License.
 
 
+# CI-only fallback teardown script (not included in user-facing documentation;
+# tutorial Clean up uses docs_snippets.sh, which gates all follow-up deletions
+# on gcluster destroy success).
 set -uo pipefail
 ERR=0
+
+if [ -z "${PROJECT:-}" ] || [ -z "${REGION:-}" ] || [ -z "${ZONE:-}" ] || [ -z "${CLUSTER_NAME:-}" ]; then
+  echo "Error: PROJECT, REGION, ZONE, and CLUSTER_NAME must be set." >&2
+  exit 1
+fi
+if ! printf '%s\n' "${CLUSTER_NAME}" | LC_ALL=C grep -Eq '^[a-z0-9]([a-z0-9-]*[a-z0-9])?$'; then
+  echo "Error: invalid CLUSTER_NAME '${CLUSTER_NAME}'; refusing to run cleanup." >&2
+  exit 1
+fi
 
 echo "[$(date)] ==================== Discovering Cluster Metadata ===================="
 # Discover the unique cluster hash to safely target cluster-specific ANP resources
@@ -126,46 +138,63 @@ if gcloud iam service-accounts describe "${NP_SA}" --project="${PROJECT}" &>/dev
 fi
 
 echo "[$(date)] ==================== Deleting storage and artifacts... ===================="
-case "${CLUSTER_NAME:?}" in
-  ""|*[!a-z0-9-]*|-*|*-)
-    echo "Error: invalid CLUSTER_NAME '${CLUSTER_NAME}'; skipping bucket deletion." >&2
-    ERR=1
-    ;;
-  *)
-    if all_buckets="$(gcloud storage buckets list --project="${PROJECT}" --format="value(name)")"; then
-      case "${GCS_BUCKET:-}" in
-        ""|YOUR_*) ;;
-        *)
-          if printf '%s\n' "${all_buckets}" | grep -Fxq "${GCS_BUCKET}"; then
-            echo "Deleting Cloud Storage bucket gs://${GCS_BUCKET}..."
-            gcloud storage rm -r "gs://${GCS_BUCKET}" || ERR=1
-          fi
-          ;;
-      esac
-      buckets="$(printf '%s\n' "${all_buckets}" | grep -E "^(training-data|checkpoint-data)-${CLUSTER_NAME}-[0-9a-f]{8}$" || true)"
-      if [ -n "${buckets}" ]; then
-        while IFS= read -r bucket; do
-          [ -n "${bucket}" ] || continue
-          [ "${bucket}" = "${GCS_BUCKET:-}" ] && continue
-          echo "Deleting Cloud Storage bucket gs://${bucket}..."
-          gcloud storage rm -r "gs://${bucket}" || ERR=1
-        done <<EOF
+if all_buckets="$(gcloud storage buckets list --project="${PROJECT}" --format="value(name)")"; then
+  case "${GCS_BUCKET:-}" in
+    ""|YOUR_*) ;;
+    *)
+      _b_rc=0
+      grep -Fxq -- "${GCS_BUCKET}" <<EOF || _b_rc=$?
+${all_buckets}
+EOF
+      if [ "${_b_rc}" -eq 0 ]; then
+        echo "Deleting Cloud Storage bucket gs://${GCS_BUCKET}..."
+        gcloud storage rm -r "gs://${GCS_BUCKET}" || ERR=1
+      elif [ "${_b_rc}" -gt 1 ]; then
+        ERR=1
+      fi
+      ;;
+  esac
+  _ctk_rc=0
+  buckets="$(LC_ALL=C grep -E "^(training-data|checkpoint-data)-${CLUSTER_NAME}-[0-9a-f]{8}$" <<EOF
+${all_buckets}
+EOF
+)" || _ctk_rc=$?
+  if [ "${_ctk_rc}" -eq 0 ] && [ -n "${buckets}" ]; then
+    while IFS= read -r bucket; do
+      if [ -z "${bucket}" ] || [ "${bucket}" = "${GCS_BUCKET:-}" ]; then
+        continue
+      fi
+      echo "Deleting Cloud Storage bucket gs://${bucket}..."
+      gcloud storage rm -r "gs://${bucket}" || ERR=1
+    done <<EOF
 ${buckets}
 EOF
-      fi
-    else
-      ERR=1
-    fi
-    ;;
-esac
+  elif [ "${_ctk_rc}" -gt 1 ]; then
+    ERR=1
+  fi
+else
+  ERR=1
+fi
 
 CLUSTER_REMAINS=0
-for loc in "${ZONE}" "${REGION}"; do
-  if gcloud container clusters describe "${CLUSTER_NAME}" --location="${loc}" --project="${PROJECT}" &>/dev/null; then
+if cluster_list="$(gcloud container clusters list --project="${PROJECT}" --filter="name=${CLUSTER_NAME}" --format="value(name)")"; then
+  _cl_rc=0
+  grep -Fxq -- "${CLUSTER_NAME}" <<EOF || _cl_rc=$?
+${cluster_list}
+EOF
+  if [ "${_cl_rc}" -eq 0 ]; then
     CLUSTER_REMAINS=1
-    echo "WARNING: Cluster ${CLUSTER_NAME} still exists in ${loc}; preserving ./${CLUSTER_NAME} and .ghpc." >&2
+    echo "WARNING: Cluster ${CLUSTER_NAME} still exists; preserving ./${CLUSTER_NAME} and .ghpc." >&2
+  elif [ "${_cl_rc}" -gt 1 ]; then
+    CLUSTER_REMAINS=1
+    ERR=1
+    echo "WARNING: Failed to verify cluster status for ${CLUSTER_NAME}; preserving ./${CLUSTER_NAME} and .ghpc." >&2
   fi
-done
+else
+  CLUSTER_REMAINS=1
+  ERR=1
+  echo "WARNING: Failed to list clusters in ${PROJECT}; preserving ./${CLUSTER_NAME} and .ghpc." >&2
+fi
 if [ "${CLUSTER_REMAINS}" -eq 0 ]; then
   rm -rf .ghpc "${CLUSTER_NAME}" gcluster examples community cluster-toolkit gke-templates gcluster_bundle_linux_amd64.tgz .run_name
 else
