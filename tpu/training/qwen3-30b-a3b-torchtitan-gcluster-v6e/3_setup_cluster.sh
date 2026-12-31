@@ -63,7 +63,7 @@ echo "[$(date)] ==================== Deploying the cluster with Cluster Toolkit.
 # [START hypercomputer_tpu_train_qwen3_30b_a3b_deploy_cluster]
 awk '/- id: gke-tpu-v6e-cluster/{f=1} f && /^ *settings:$/{print; sub(/settings:$/, "  enable_gcsfuse_csi: true"); f=0} 1' \
   examples/gke-tpu-v6e/gke-tpu-v6e.yaml > gke-tpu-v6e.yaml
-./gcluster deploy -d "${CLUSTER_NAME:?}-deployment.yaml" gke-tpu-v6e.yaml --download-dependencies --auto-approve
+./gcluster deploy -d "${CLUSTER_NAME:?}-deployment.yaml" gke-tpu-v6e.yaml --download-dependencies --auto-approve -w
 # [END hypercomputer_tpu_train_qwen3_30b_a3b_deploy_cluster]
 
 echo "[$(date)] ==================== Configuring cluster access... ===================="

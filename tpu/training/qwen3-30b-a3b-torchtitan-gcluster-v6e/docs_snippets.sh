@@ -72,12 +72,12 @@ rm -rf "${WORK_DIR:?}"
 # [END hypercomputer_tpu_train_qwen3_30b_a3b_delete_resources]
 
 # [START hypercomputer_tpu_train_qwen3_30b_a3b_download_tensorboard]
-mkdir -p /tmp/tb-logs && \
-  gcloud storage cp --recursive "${BASE_OUTPUT_DIR:?}/${WORKLOAD_NAME:?}/tb" /tmp/tb-logs
+mkdir -p "${WORK_DIR:?}/tb-logs" && \
+  gcloud storage cp --recursive "${BASE_OUTPUT_DIR:?}/${WORKLOAD_NAME:?}/tb" "${WORK_DIR:?}/tb-logs"
 # [END hypercomputer_tpu_train_qwen3_30b_a3b_download_tensorboard]
 
 # [START hypercomputer_tpu_train_qwen3_30b_a3b_launch_tensorboard]
-python3 -m venv /tmp/tb-venv && \
-  /tmp/tb-venv/bin/pip install tensorboard && \
-  /tmp/tb-venv/bin/tensorboard --logdir /tmp/tb-logs --port 8080
+python3 -m venv "${WORK_DIR:?}/tb-venv" && \
+  "${WORK_DIR:?}/tb-venv/bin/pip" install tensorboard && \
+  "${WORK_DIR:?}/tb-venv/bin/tensorboard" --logdir "${WORK_DIR:?}/tb-logs" --port 8080
 # [END hypercomputer_tpu_train_qwen3_30b_a3b_launch_tensorboard]
