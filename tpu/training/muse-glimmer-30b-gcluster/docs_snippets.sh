@@ -95,9 +95,9 @@ kubectl logs -f \
 # [END hypercomputer_tpu_train_muse_glimmer_30b_stream_logs]
 
 # [START hypercomputer_tpu_train_muse_glimmer_30b_delete_resources]
-gcloud storage rm -r "gs://${BUCKET_NAME:?}" "gs://${TF_STATE_BUCKET:?}"
-gcloud artifacts repositories delete "${AR_REPO:?}" --location "${REGION:?}" --project "${PROJECT_ID:?}" --quiet
-rm -rf "${WORK_DIR:?}/tb-logs" "${WORK_DIR:?}/tb-venv"
+gcloud storage rm -r "gs://${BUCKET_NAME:?}" "gs://${TF_STATE_BUCKET:?}" && \
+  gcloud artifacts repositories delete "${AR_REPO:?}" --location "${REGION:?}" --project "${PROJECT_ID:?}" --quiet && \
+  rm -rf "${WORK_DIR:?}/tb-logs" "${WORK_DIR:?}/tb-venv"
 # [END hypercomputer_tpu_train_muse_glimmer_30b_delete_resources]
 
 # [START hypercomputer_tpu_train_muse_glimmer_30b_download_tensorboard]
