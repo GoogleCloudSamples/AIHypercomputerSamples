@@ -185,10 +185,25 @@ _cleanup_qwen_resources() {
   fi
   case "${PROJECT}" in YOUR_*) echo "Error: replace placeholder PROJECT before cleanup." >&2; return 1 ;; esac
   case "${GCS_BUCKET}" in YOUR_*) echo "Error: replace placeholder GCS_BUCKET before cleanup." >&2; return 1 ;; esac
-  if ! printf '%s\n' "${CLUSTER_NAME}" | LC_ALL=C grep -Eq '^[a-z0-9]([a-z0-9-]*[a-z0-9])?$'; then
-    echo "Error: CLUSTER_NAME '${CLUSTER_NAME}' must use lowercase letters, digits, and hyphens only." >&2
+  case "${CLUSTER_NAME}" in YOUR_*) echo "Error: replace placeholder CLUSTER_NAME before cleanup." >&2; return 1 ;; esac
+  if [ "${#PROJECT}" -lt 6 ] || [ "${#PROJECT}" -gt 30 ] \
+    || [ "$(printf '%s' "${PROJECT}" | LC_ALL=C tr -d 'a-z0-9-' | wc -c)" -ne 0 ]; then
+    echo "Error: PROJECT '${PROJECT}' must be a valid project ID (6 to 30 lowercase letters, digits, or hyphens)." >&2
     return 1
   fi
+  case "${PROJECT}" in [0-9]*|-*|*-) echo "Error: PROJECT '${PROJECT}' must start with a lowercase letter and end with a lowercase letter or digit." >&2; return 1 ;; esac
+  if [ "${#GCS_BUCKET}" -lt 3 ] || [ "${#GCS_BUCKET}" -gt 63 ] \
+    || [ "$(printf '%s' "${GCS_BUCKET}" | LC_ALL=C tr -d 'a-z0-9._-' | wc -c)" -ne 0 ]; then
+    echo "Error: GCS_BUCKET '${GCS_BUCKET}' must be a bare bucket name (3 to 63 lowercase letters, digits, hyphens, underscores, or dots; omit gs://)." >&2
+    return 1
+  fi
+  case "${GCS_BUCKET}" in -*|*-|.*|*.|_*|*_) echo "Error: GCS_BUCKET '${GCS_BUCKET}' must start and end with a lowercase letter or digit." >&2; return 1 ;; esac
+  if [ "${#CLUSTER_NAME}" -gt 40 ] \
+    || [ "$(printf '%s' "${CLUSTER_NAME}" | LC_ALL=C tr -d 'a-z0-9-' | wc -c)" -ne 0 ]; then
+    echo "Error: CLUSTER_NAME '${CLUSTER_NAME}' must be 1 to 40 lowercase letters, digits, or hyphens." >&2
+    return 1
+  fi
+  case "${CLUSTER_NAME}" in [0-9]*|-*|*-) echo "Error: CLUSTER_NAME '${CLUSTER_NAME}' must start with a lowercase letter and end with a lowercase letter or digit." >&2; return 1 ;; esac
   if ! ./gcluster destroy "${CLUSTER_NAME}" --robust --auto-approve; then
     echo "Error: gcluster destroy failed; skipping further deletion and keeping ./${CLUSTER_NAME}." >&2
     echo "Check which resources remain, empty any blocking bucket owned by this deployment, then rerun this step." >&2
